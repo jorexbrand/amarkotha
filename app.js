@@ -1,7 +1,7 @@
 // ===== এই ৩টি বদলান =====
 const BRAND = 'আমার কথা | Amar Kotha';
 const SUPABASE_URL = 'https://xbgwekqrgripuxidjgvb.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_uVrpWyYZdhc47Rv11CsEEg_astjQhIR';// service_role key কখনোই এখানে নয়
+const SUPABASE_ANON_KEY = 'sb_publishable_uVrpWyYZdhc47Rv11CsEEg_astjQhIR'; // service_role key কখনোই এখানে নয়
 
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -31,11 +31,12 @@ function setPay() {
   form.elements.amount.min = cfg.min_amount;
   $('#payNote').textContent = cfg.pay_note || '';
 }
+const badge = '<svg class="w-5 h-5 inline-block text-sky-500" viewBox="0 0 24 24" fill="currentColor" aria-label="Verified"><path d="M12 2l2.4 2.2 3.2-.2.8 3.1 2.7 1.8-1.200 3.1 1.200 3.1-2.700 1.800-.8 3.100-3.200-.2L12 22l-2.400-2.200-3.200.2-.8-3.100-2.700-1.800L4.100 12 2.900 8.900l2.700-1.800.8-3.100 3.200.2z"/><path d="M8 12l3 3 5-6" fill="none" stroke="#fff" stroke-width="2"/></svg>';
 const day = d => new Date(d).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' });
 
 function show(view) { ['landing', 'auth', 'dash'].forEach(id => $('#' + id).classList.toggle('hidden', id !== view && !(view === 'auth' && id === 'landing'))); }
 function calc() {
-  if (!cfg) return;
+  if (!$('#calcN')) return;
   const n = Math.max(0, +$('#calcN').value), p = Math.max(1, +$('#calcP').value);
   $('#calcV').textContent = taka(n * rate('voice'));
   $('#calcS').textContent = taka(n * p * rate('sms'));
@@ -54,10 +55,12 @@ async function load() {
   $('#logoutBtn').classList.toggle('hidden', !me);
   calc();
   $('#burger').classList.toggle('hidden', !me); $('#bell').classList.toggle('hidden', !me);
+  if (cfg.demo_text) $('#demoText').value = cfg.demo_text;
   if (cfg.headline) $('#headline').textContent = cfg.headline;
   if (cfg.support) { $('#supportNo').textContent = cfg.support; }
   if (!me) return show('landing');
   show('dash');
+  $('#who').innerHTML = `<span>${esc(me.name || me.email)}</span>${me.kyc === 'verified' ? badge : ''}`;
   $('#bal').textContent = taka(me.balance);
   $('#vr').textContent = taka(rate('voice'));
   $('#sr').textContent = taka(rate('sms'));
@@ -67,7 +70,7 @@ async function load() {
   $$('.send').forEach(preview);
   const mine = q => db.from(q).select('*').eq('user_id', me.id).order('id', { ascending: false }).limit(100);
   $('#payList').innerHTML = table(['তারিখ', 'TrxID', 'টাকা', 'Status'], ok(await mine('payments')).map(p => [day(p.created_at), esc(p.trx_id), taka(p.amount), p.status]));
-  $('#report').innerHTML = '<h2>Campaign Report</h2>' + table(['তারিখ', 'ধরন', 'নম্বর', 'খরচ', 'Status'], ok(await mine('campaigns')).map(c => [day(c.created_at), c.type, c.total, taka(c.cost), c.status]));
+  $('#report').innerHTML = '<h2>ক্যাম্পেইন রিপোর্ট</h2><button class="alt mb-3" data-csv="mine">CSV ডাউনলোড</button>' + table(['তারিখ', 'ধরন', 'নম্বর', 'খরচ', 'Status'], ok(await mine('campaigns')).map(c => [day(c.created_at), c.type, c.total, taka(c.cost), c.status]));
   const camps = ok(await mine('campaigns')).filter(c => c.status !== 'refunded');
   const sum = (t, k) => camps.filter(c => !t || c.type === t).reduce((s, c) => s + Number(c[k]), 0);
   $('#ovStats').innerHTML = [['কল (নম্বর)', sum('voice', 'total')], ['SMS (নম্বর)', sum('sms', 'total')], ['মোট খরচ', taka(sum('', 'cost'))], ['ক্যাম্পেইন', camps.length]].map(x => `<div class="card">${x[0]}<div class="text-2xl font-bold">${x[1]}</div></div>`).join('') + '<p class="col-span-2 text-sm text-slate-500">সাম্প্রতিক সর্বোচ্চ ১০০টি ক্যাম্পেইনের হিসাব</p>';
@@ -77,31 +80,53 @@ async function load() {
 }
 
 async function loadAdmin() {
-  for (const k of ['voice_rate', 'sms_rate', 'voices', 'bkash_number', 'nagad_number', 'min_amount', 'pay_note', 'support', 'headline', 'voice_on', 'sms_on']) $('#rates')[k].value = cfg[k];
+  for (const k of ['voice_rate', 'sms_rate', 'voices', 'demo_text', 'bkash_number', 'nagad_number', 'min_amount', 'pay_note', 'support', 'headline', 'voice_on', 'sms_on']) $('#rates')[k].value = cfg[k];
   const users = ok(await db.from('profiles').select('*').order('created_at', { ascending: false }));
   const email = Object.fromEntries(users.map(u => [u.id, esc(u.email)]));
   const pays = ok(await db.from('payments').select('*').eq('status', 'pending').order('id'));
   $('#aPay').innerHTML = table(['User', 'Method', 'TrxID', 'টাকা', ''], pays.map(p => [email[p.user_id], esc(p.method), esc(p.trx_id), taka(p.amount),
     `<button class="btn" data-pay="${p.id}" data-ok="1">Approve</button> <button class="alt" data-pay="${p.id}" data-ok="">Reject</button>`]));
   $('#stats').innerHTML = [['ইউজার', users.length], ['ইউজারদের মোট ব্যালেন্স', taka(users.reduce((s, u) => s + Number(u.balance), 0))], ['পেন্ডিং রিচার্জ', pays.length]].map(x => `<div class="card">${x[0]}<div class="text-2xl font-bold">${x[1]}</div></div>`).join('');
+  const today = t => new Date(t).toDateString() === new Date().toDateString();
+  const paid = ok(await db.from('payments').select('*').eq('status', 'approved'));
+  const sent = ok(await db.from('campaigns').select('*')).filter(c => c.status !== 'refunded');
+  const total = (rows, k) => taka(rows.reduce((s, r) => s + Number(r[k]), 0));
+  $('#stats').insertAdjacentHTML('beforeend', [['আজকের রিচার্জ', total(paid.filter(p => today(p.created_at)), 'amount')], ['আজকের বিক্রি', total(sent.filter(c => today(c.created_at)), 'cost')], ['মোট বিক্রি', total(sent, 'cost')]].map(x => `<div class="card">${x[0]}<div class="text-xl font-bold">${x[1]}</div></div>`).join('') + '<button class="alt col-span-3" data-csv="users">ইউজার তালিকা ডাউনলোড</button><button class="alt col-span-3" data-csv="camps">ক্যাম্পেইন ডাউনলোড</button>');
   const inp = (c, v, ph) => `<input class="${c} border rounded p-1 w-24" type="number" step="0.01" value="${v ?? ''}" placeholder="${ph}">`;
-  $('#aUsers').innerHTML = table(['Email', 'Balance', '± টাকা', 'Voice rate', 'SMS rate', 'প্রতিষ্ঠান / NID', 'KYC', ''], users.map(u => [email[u.id], taka(u.balance), inp('add', '', '0'), inp('v', u.voice_rate, 'global'), inp('s', u.sms_rate, 'global'), `${esc(u.org_name)}<br>${esc(u.nid)}`,
+  $('#aUsers').innerHTML = table(['Email', 'Balance', '± টাকা', 'Voice rate', 'SMS rate', 'প্রতিষ্ঠান / NID', 'KYC', ''], users.map(u => [`<span>${esc(u.name)} ${u.kyc === 'verified' ? badge : ''}<br>${esc(u.phone)}<br>${email[u.id]}</span>`, taka(u.balance), inp('add', '', '0'), inp('v', u.voice_rate, 'global'), inp('s', u.sms_rate, 'global'), `${esc(u.org_name)}<br>${esc(u.nid)}`,
     `<select class="k border rounded p-1">${['none', 'pending', 'verified', 'rejected'].map(k => `<option ${k === u.kyc ? 'selected' : ''}>${k}</option>`).join('')}</select>`, `<button class="btn" data-user="${u.id}">Save</button> <button class="alt" data-block="${u.id}" data-to="${u.blocked ? '' : 1}">${u.blocked ? 'Unblock' : 'Block'}</button>`]));
   const camps = ok(await db.from('campaigns').select('*').order('id', { ascending: false }).limit(100));
   $('#aCamp').innerHTML = table(['User', 'ধরন', 'খরচ', 'Status', 'Ref', ''], camps.map(c => [email[c.user_id], c.type, taka(c.cost), c.status, esc(c.ref), c.status === 'refunded' ? '' : (c.type === 'voice' && c.status === 'submitted' && c.payload ? `<button class="alt" data-check="${c.id}">Check</button> ` : '') + `<button class="alt" data-refund="${c.id}">Refund</button>`]));
 }
 
 
-$('#loginBtn').onclick = () => show('auth');
-$('[data-start]').onclick = () => show(me ? 'dash' : 'auth');
+let mode = 'in';
+function openAuth(m) {
+  mode = m;
+  $('#upOnly').classList.toggle('hidden', m !== 'up');
+  $$('#upOnly input').forEach(i => i.required = m === 'up');
+  $$('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  $('#authGo').textContent = m === 'up' ? 'অ্যাকাউন্ট খুলুন' : 'লগইন করুন';
+  $('#forgot').classList.toggle('hidden', m === 'up');
+  show('auth');
+}
+$('#loginBtn').onclick = () => openAuth('in');
+$$('[data-mode]').forEach(b => b.onclick = () => openAuth(b.dataset.mode));
+$('#waClose').onclick = () => ['#waBtn', '#waBox', '#waClose'].forEach(s => $(s).remove());
+$$('[data-start]').forEach(b => b.onclick = () => me ? show('dash') : openAuth(b.dataset.start || 'up'));
 $('#logoutBtn').onclick = async () => { await db.auth.signOut(); location.reload(); };
-$('#calcN').oninput = $('#calcP').oninput = calc;
 $('#copyBtn').onclick = () => navigator.clipboard.writeText($('#payNo').textContent).then(() => toast('নম্বর কপি হয়েছে'));
 $('#authForm').onsubmit = async e => {
   e.preventDefault();
-  const cred = { email: e.target.email.value, password: e.target.password.value };
-  if (e.submitter.value === 'up') { ok(await db.auth.signUp(cred)); toast('ইমেইল চেক করে অ্যাকাউন্ট confirm করুন'); }
-  else ok(await db.auth.signInWithPassword(cred));
+  const f = e.target.elements, cred = { email: f.email.value.trim(), password: f.password.value };
+  const say = { 'Invalid login credentials': 'ইমেইল বা পাসওয়ার্ড ভুল', 'User already registered': 'এই ইমেইলে অ্যাকাউন্ট আছে, লগইন করুন' };
+  $('#authGo').disabled = true;
+  const res = mode === 'up'
+    ? await db.auth.signUp({ ...cred, options: { data: { name: f.fullname.value.trim(), phone: f.phone.value } } })
+    : await db.auth.signInWithPassword(cred);
+  $('#authGo').disabled = false;
+  if (res.error) return toast(say[res.error.message] || res.error.message);
+  if (mode === 'up' && !res.data?.session) return toast('ইমেইলে আসা লিংকে চাপ দিয়ে confirm করুন');
   await load();
 };
 $('#forgot').onclick = async () => {
@@ -135,12 +160,6 @@ document.addEventListener('click', e => {
   if (d.method) { $('#funds').elements.method.value = d.method; $$('[data-method]').forEach(b => b.classList.toggle('on', b === e.target)); setPay(); }
   if (d.amt) $('#funds').elements.amount.value = d.amt;
   if (d.tpl) { $('#sms').elements.message.value = texts[d.tpl]; $$('.tab').forEach(t => t.classList.toggle('hidden', t.id !== 'sms')); preview($('#sms')); }
-});
-document.addEventListener('click', e => {
-  const job = e.target.dataset.job;
-  if (!job || !cfg) return;
-  $$('[data-job]').forEach(b => b.classList.toggle('on', b === e.target));
-  $('#jobCost').textContent = `${job === 'voice' ? 'ভয়েস কল' : 'SMS'}: ১০০ জনে আনুমানিক ${taka(100 * rate(job))}`;
 });
 $('#speak').onclick = () => {
   if (!window.speechSynthesis) return toast('এই ব্রাউজারে ভয়েস ডেমো চলে না');
@@ -228,3 +247,43 @@ search.oninput = () => $$('#aUsers tr').slice(1).forEach(r => r.style.display = 
 const openSec = i => { sections.forEach((s, j) => s.el.classList.toggle('hidden', i !== j)); [...bar.children].forEach((b, j) => b.classList.toggle('on', i === j)); };
 sections.forEach((s, i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'alt'; b.textContent = s.label; b.onclick = () => openSec(i); bar.append(b); });
 $('#admin').prepend(bar); openSec(0);
+
+// ডেমো ভয়েস: এডমিনের অডিও থাকলে সেটি, না থাকলে ডিভাইসের কণ্ঠ
+let player;
+$('#speak').onclick = () => {
+  if (player && !player.paused) return player.pause();
+  speechSynthesis?.cancel();
+  if (cfg?.demo_audio) { player = new Audio(cfg.demo_audio); return player.play(); }
+  if (!window.speechSynthesis) return toast('এই ব্রাউজারে ভয়েস ডেমো চলে না');
+  const u = new SpeechSynthesisUtterance($('#demoText').value); u.lang = 'bn-BD'; speechSynthesis.speak(u);
+};
+const setAudio = async url => { ok(await db.from('settings').update({ demo_audio: url }).eq('id', 1)); toast('Saved'); await load(); };
+if ($('#demoUp')) {
+  const up = $('#demoUp'), del = $('#demoDel'), pick = $('#demoFile');
+  up.onclick = async () => {
+    const file = pick.files[0];
+    if (!file || file.size > 3145728) return toast('৩ MB-এর মধ্যে একটি অডিও বাছুন');
+    const path = `${Date.now()}.${file.name.split('.').pop().replace(/\W/g, '')}`;
+    ok(await db.storage.from('demo').upload(path, file));
+    await setAudio(db.storage.from('demo').getPublicUrl(path).data.publicUrl);
+  };
+  del.onclick = () => setAudio('');
+}
+const csv = (name, rows) => {
+  if (!rows.length) return toast('কোনো তথ্য নেই');
+  const cell = v => `"${String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+  const text = [Object.keys(rows[0]), ...rows.map(Object.values)].map(r => r.map(cell).join(',')).join('\n');
+  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv' })), download: name + '.csv' });
+  link.click(); URL.revokeObjectURL(link.href);
+};
+document.addEventListener('click', async e => {
+  const d = e.target.dataset;
+  if (d.use) {
+    if (!me) return openAuth('up');
+    $$('.tab').forEach(t => t.classList.toggle('hidden', t.id !== d.use));
+    show('dash'); const form = $('#' + d.use); form.elements.message.value = d.text; preview(form); form.scrollIntoView();
+  }
+  if (d.csv === 'mine') csv('report', ok(await db.from('campaigns').select('created_at,type,total,cost,status').eq('user_id', me.id).order('id', { ascending: false })));
+  if (d.csv === 'users') csv('users', ok(await db.from('profiles').select('name,phone,email,balance,kyc')));
+  if (d.csv === 'camps') csv('campaigns', ok(await db.from('campaigns').select('created_at,type,total,cost,status,message').order('id', { ascending: false })));
+});

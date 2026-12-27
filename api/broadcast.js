@@ -12,20 +12,47 @@ export default async function handler(req, res) {
   const { data: { user } } = await db.auth.getUser(token);
   if (!user) return reply(401, 'আবার Login করুন');
 
-  if (req.body?.action === 'check') {
+  if (req.body?.action === 'sync') {
     const { data: me } = await db.from('profiles').select('role').eq('id', user.id).single();
-    if (me?.role !== 'admin') return reply(403, 'অনুমতি নেই');
     const { data: c } = await db.from('campaigns').select('*').eq('id', req.body.id).single();
-    if (c?.status !== 'submitted' || !c.payload) return reply(400, 'যাচাই করা যাবে না');
-    // একই request_id আবার পাঠালে নতুন কল হয় না; rejected হলে 422 আসে
-    const r = await fetch(AWAJ + '/broadcasts/direct-tts', { method: 'POST', body: JSON.stringify(c.payload),
-      headers: { Authorization: `Bearer ${env.AWAJ_API_KEY}`, Accept: 'application/json', 'Content-Type': 'application/json' } });
-    const out = await r.json().catch(() => ({}));
-    if (r.status === 422 && JSON.stringify(out).includes('"rejection"')) {
-      await db.rpc('refund_campaign', { p_id: c.id });
-      return reply(200, 'লেখাটি rejected, টাকা ফেরত দেওয়া হয়েছে');
-    }
-    return reply(200, r.status === 202 ? 'AwajDigital অনুরোধটি গ্রহণ করেছে' : `নিশ্চিত নয় (${r.status}), dashboard দেখুন`);
+    if (!c || (c.user_id !== user.id && me?.role !== 'admin')) return reply(403, 'অনুমতি নেই');
+    if (c.status !== 'submitted') return reply(200, 'আপডেট করার কিছু নেই');
+    const get = async path => {
+      const r = await fetch(AWAJ + path, { headers: { Authorization: `Bearer ${env.AWAJ_API_KEY}`, Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+      if (!r.ok) throw new Error(`Awaj ${r.status} ${path}`);
+      return r.json();
+    };
+    try {
+      if (c.type === 'sms') {
+        if (!/^sms[br]_[a-z0-9]+$/i.test(c.ref || '')) return reply(200, 'এই ক্যাম্পেইনের রিপোর্ট পাওয়া যাবে না');
+        const all = [];
+        let out, page = 1;
+        do { out = await get(`/v1/sms/requests/${c.ref}?per_page=500&page=${page++}`); all.push(...out.data.messages); } while (out.meta.has_more && page <= 3);
+        const s = out.data.summary;
+        if (s.scheduled + s.queued + s.sending > 0) return reply(200, 'SMS পাঠানো চলছে, কিছুক্ষণ পরে দেখুন');
+        const results = all.map(m => ({ phoneNumber: m.to, status: m.status, refunded: m.refunded }));
+        const { data: back, error } = await db.rpc('settle_campaign', { p_id: c.id, p_results: results });
+        if (error) throw error;
+        return reply(200, back > 0 ? `রিপোর্ট এসেছে, ৳${back} ফেরত দেওয়া হয়েছে` : 'রিপোর্ট আপডেট হয়েছে');
+      }
+      let bid = c.broadcast_id || (c.payload ? null : c.ref);
+      if (!bid && c.payload) {
+        const s = await get(`/broadcasts/direct-tts/${c.payload.request_id}/status`);
+        if (s.status === 'rejected' || s.status === 'failed') {
+          await db.rpc('refund_campaign', { p_id: c.id });
+          return reply(200, 'কল যায়নি, পুরো টাকা ফেরত দেওয়া হয়েছে');
+        }
+        if (!s.broadcast_id) return reply(200, 'কল প্রস্তুত হচ্ছে, কিছুক্ষণ পরে দেখুন');
+        bid = String(s.broadcast_id);
+        await db.from('campaigns').update({ broadcast_id: bid }).eq('id', c.id);
+      }
+      if (!/^\d+$/.test(bid)) return reply(200, 'এই ক্যাম্পেইনের রিপোর্ট পাওয়া যাবে না');
+      const out = await get(`/broadcasts/${bid}/result`);
+      if (!out.isComplete) return reply(200, 'কল চলছে, কিছুক্ষণ পরে দেখুন');
+      const { data: back, error } = await db.rpc('settle_campaign', { p_id: c.id, p_results: out.results });
+      if (error) throw error;
+      return reply(200, back > 0 ? `রিপোর্ট এসেছে, ৳${back} ফেরত দেওয়া হয়েছে` : 'রিপোর্ট আপডেট হয়েছে');
+    } catch (e) { console.error(e); return reply(502, 'রিপোর্ট আনা যায়নি'); }
   }
 
   const { type, numbers, message = '', voice = '', requestId } = req.body || {};
@@ -66,6 +93,7 @@ export default async function handler(req, res) {
   }
 
   if (path === '/broadcasts/direct-tts') await db.from('campaigns').update({ payload: body }).eq('id', id);
+  await db.from('campaigns').update({ numbers }).eq('id', id);
   const mark = (status, ref) => db.from('campaigns').update({ status, ref }).eq('id', id);
   try {
     const r = await fetch(AWAJ + path, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://amarkotha24.vercel.app/sitemap.xml

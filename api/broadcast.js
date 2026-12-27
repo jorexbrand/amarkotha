@@ -37,7 +37,6 @@ export default async function handler(req, res) {
   if (profile?.blocked) return reply(403, 'আপনার অ্যাকাউন্ট বন্ধ আছে');
   const { data: flags } = await db.from('settings').select('voice_on, sms_on').single();
   if (!flags?.[type + '_on']) return reply(503, 'এই সার্ভিস আপাতত বন্ধ');
-  if (profile?.kyc !== 'verified') return reply(403, 'ক্যাম্পেইন পাঠাতে আগে KYC verify করুন');
 
   let parts = 1;
   if (type === 'sms') {

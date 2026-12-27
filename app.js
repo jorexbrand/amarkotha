@@ -1,7 +1,7 @@
 // ===== এই ৩টি বদলান =====
 const BRAND = 'আমার কথা | Amar Kotha';
-const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
-const SUPABASE_ANON_KEY = 'YOUR-ANON-PUBLIC-KEY'; // service_role key কখনোই এখানে নয়
+const SUPABASE_URL = 'https://xbgwekqrgripuxidjgvb.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_uVrpWyYZdhc47Rv11CsEEg_astjQhIR';// service_role key কখনোই এখানে নয়
 
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];

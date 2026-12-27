@@ -32,6 +32,25 @@ function setPay() {
   $('#payNote').textContent = cfg.pay_note || '';
 }
 const badge = '<svg class="w-5 h-5 inline-block text-sky-500" viewBox="0 0 24 24" fill="currentColor" aria-label="Verified"><path d="M12 2l2.4 2.2 3.2-.2.8 3.1 2.7 1.8-1.200 3.1 1.200 3.1-2.700 1.800-.8 3.100-3.200-.2L12 22l-2.400-2.200-3.200.2-.8-3.100-2.700-1.800L4.100 12 2.900 8.900l2.700-1.800.8-3.100 3.200.2z"/><path d="M8 12l3 3 5-6" fill="none" stroke="#fff" stroke-width="2"/></svg>';
+let camps0 = [], lists = [];
+const good = x => ['answered', 'delivered', 'sent'].includes(x.status);
+const label = { delivered: 'পৌঁছেছে', sent: 'পাঠানো হয়েছে', cancelled: 'বাতিল', answered: 'ধরেছেন', not_answered: 'ধরেননি', busy: 'ব্যস্ত', rejected: 'কেটে দিয়েছেন', failed: 'যায়নি', pending: 'অপেক্ষমাণ', unknown: 'অজানা', submitted: 'চলছে', completed: 'সম্পন্ন', refunded: 'টাকা ফেরত', review: 'যাচাই চলছে', processing: 'প্রক্রিয়াধীন' };
+function renderReport() {
+  $('#report').innerHTML = '<h2>ক্যাম্পেইন রিপোর্ট</h2><button class="alt mb-3" data-csv="mine">CSV ডাউনলোড</button>' + (camps0.map(c => {
+    const r = c.results || [], ans = r.filter(good), v = c.type === 'voice', secs = ans.reduce((s, x) => s + (+x.duration || 0), 0);
+    const stat = (t, v) => `<div class="rounded-xl bg-slate-50 p-2 text-center"><b class="block text-lg">${v}</b><span class="text-xs">${t}</span></div>`;
+    return `<div class="border rounded-2xl p-3 mb-3"><div class="flex justify-between gap-2"><b>${c.type === 'voice' ? 'ভয়েস কল' : 'SMS'} · ${day(c.created_at)}</b><span class="text-sm">${label[c.status] || c.status}</span></div>
+    <p class="text-sm text-slate-500 break-words my-1">${esc(c.message)}</p>
+    <div class="grid grid-cols-3 gap-2 my-2">${stat('মোট নম্বর', c.total)}${stat('খরচ', taka(c.status === 'refunded' ? 0 : c.cost - (c.refunded || 0)))}${stat('ফেরত', taka(c.status === 'refunded' ? c.cost : c.refunded || 0))}${r.length ? stat(v ? 'ধরেছেন' : 'গেছে', ans.length) + stat(v ? 'ধরেননি' : 'যায়নি', r.length - ans.length) + (v ? stat('গড় শোনা (সেকেন্ড)', ans.length ? Math.round(secs / ans.length) : 0) : '') : ''}</div>
+    ${r.length ? `<details class="mb-2"><summary class="cursor-pointer text-indigo-700">বিস্তারিত দেখুন</summary>${table(v ? ['নম্বর', 'ফল', 'সেকেন্ড'] : ['নম্বর', 'ফল'], r.map(x => [esc(x.phoneNumber), !v && x.status === 'rejected' ? 'বাতিল' : label[x.status] || esc(x.status), ...(v ? [+x.duration || 0] : [])]))}</details>` : ''}
+    <div class="flex flex-wrap gap-2">${c.status === 'submitted' ? `<button class="btn" data-sync="${c.id}">রিপোর্ট আপডেট</button>` : ''}${r.length > ans.length ? `<button class="btn green" data-again="${c.id}">${v ? 'না ধরা নম্বরে আবার কল' : 'যাদের যায়নি তাদের আবার পাঠান'}</button>` : ''}${c.numbers ? `<button class="alt" data-reuse="${c.id}">এই তালিকায় আবার পাঠান</button>` : ''}</div></div>`;
+  }).join('') || '<p>এখনো কোনো ক্যাম্পেইন নেই।</p>');
+}
+async function sync(id) {
+  const { data: { session } } = await db.auth.getSession();
+  const r = await fetch('/api/broadcast', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ action: 'sync', id }) });
+  return (await r.json()).message;
+}
 const day = d => new Date(d).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' });
 
 function show(view) { ['landing', 'auth', 'dash'].forEach(id => $('#' + id).classList.toggle('hidden', id !== view && !(view === 'auth' && id === 'landing'))); }
@@ -70,7 +89,10 @@ async function load() {
   $$('.send').forEach(preview);
   const mine = q => db.from(q).select('*').eq('user_id', me.id).order('id', { ascending: false }).limit(100);
   $('#payList').innerHTML = table(['তারিখ', 'TrxID', 'টাকা', 'Status'], ok(await mine('payments')).map(p => [day(p.created_at), esc(p.trx_id), taka(p.amount), p.status]));
-  $('#report').innerHTML = '<h2>ক্যাম্পেইন রিপোর্ট</h2><button class="alt mb-3" data-csv="mine">CSV ডাউনলোড</button>' + table(['তারিখ', 'ধরন', 'নম্বর', 'খরচ', 'Status'], ok(await mine('campaigns')).map(c => [day(c.created_at), c.type, c.total, taka(c.cost), c.status]));
+  camps0 = ok(await mine('campaigns'));
+  renderReport();
+  lists = ok(await db.from('contacts').select('*').order('id'));
+  $$('.list').forEach(s => s.innerHTML = '<option value="">সেভ করা তালিকা</option>' + lists.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join(''));
   const camps = ok(await mine('campaigns')).filter(c => c.status !== 'refunded');
   const sum = (t, k) => camps.filter(c => !t || c.type === t).reduce((s, c) => s + Number(c[k]), 0);
   $('#ovStats').innerHTML = [['কল (নম্বর)', sum('voice', 'total')], ['SMS (নম্বর)', sum('sms', 'total')], ['মোট খরচ', taka(sum('', 'cost'))], ['ক্যাম্পেইন', camps.length]].map(x => `<div class="card">${x[0]}<div class="text-2xl font-bold">${x[1]}</div></div>`).join('') + '<p class="col-span-2 text-sm text-slate-500">সাম্প্রতিক সর্বোচ্চ ১০০টি ক্যাম্পেইনের হিসাব</p>';
@@ -80,7 +102,7 @@ async function load() {
 }
 
 async function loadAdmin() {
-  for (const k of ['voice_rate', 'sms_rate', 'voices', 'demo_text', 'bkash_number', 'nagad_number', 'min_amount', 'pay_note', 'support', 'headline', 'voice_on', 'sms_on']) $('#rates')[k].value = cfg[k];
+  for (const k of ['voice_rate', 'sms_rate', 'voices', 'refund_unanswered', 'demo_text', 'bkash_number', 'nagad_number', 'min_amount', 'pay_note', 'support', 'headline', 'voice_on', 'sms_on']) $('#rates')[k].value = cfg[k];
   const users = ok(await db.from('profiles').select('*').order('created_at', { ascending: false }));
   const email = Object.fromEntries(users.map(u => [u.id, esc(u.email)]));
   const pays = ok(await db.from('payments').select('*').eq('status', 'pending').order('id'));
@@ -96,7 +118,8 @@ async function loadAdmin() {
   $('#aUsers').innerHTML = table(['Email', 'Balance', '± টাকা', 'Voice rate', 'SMS rate', 'প্রতিষ্ঠান / NID', 'KYC', ''], users.map(u => [`<span>${esc(u.name)} ${u.kyc === 'verified' ? badge : ''}<br>${esc(u.phone)}<br>${email[u.id]}</span>`, taka(u.balance), inp('add', '', '0'), inp('v', u.voice_rate, 'global'), inp('s', u.sms_rate, 'global'), `${esc(u.org_name)}<br>${esc(u.nid)}`,
     `<select class="k border rounded p-1">${['none', 'pending', 'verified', 'rejected'].map(k => `<option ${k === u.kyc ? 'selected' : ''}>${k}</option>`).join('')}</select>`, `<button class="btn" data-user="${u.id}">Save</button> <button class="alt" data-block="${u.id}" data-to="${u.blocked ? '' : 1}">${u.blocked ? 'Unblock' : 'Block'}</button>`]));
   const camps = ok(await db.from('campaigns').select('*').order('id', { ascending: false }).limit(100));
-  $('#aCamp').innerHTML = table(['User', 'ধরন', 'খরচ', 'Status', 'Ref', ''], camps.map(c => [email[c.user_id], c.type, taka(c.cost), c.status, esc(c.ref), c.status === 'refunded' ? '' : (c.type === 'voice' && c.status === 'submitted' && c.payload ? `<button class="alt" data-check="${c.id}">Check</button> ` : '') + `<button class="alt" data-refund="${c.id}">Refund</button>`]));
+  const missed = camps.flatMap(c => (c.results || []).filter(x => !good(x)).map(x => [email[c.user_id], esc(x.phoneNumber), label[x.status] || esc(x.status), day(c.created_at)]));
+  $('#aCamp').innerHTML = `<button class="btn mb-3" data-syncall>সব রিপোর্ট আপডেট</button><h2>যেসব নম্বরে কল বা SMS যায়নি</h2>` + table(['User', 'নম্বর', 'ফল', 'তারিখ'], missed.slice(0, 200)) + '<h2 class="mt-5">সব ক্যাম্পেইন</h2>' + table(['User', 'ধরন', 'খরচ', 'Status', 'Ref', ''], camps.map(c => [email[c.user_id], c.type, taka(c.cost), c.status, esc(c.ref), c.status === 'refunded' ? '' : (c.status === 'submitted' ? `<button class="alt" data-check="${c.id}">Check</button> ` : '') + `<button class="alt" data-refund="${c.id}">Refund</button>`]));
 }
 
 
@@ -224,7 +247,7 @@ document.addEventListener('click', async e => {
     ok(await db.rpc('refund_campaign', { p_id: +d.refund }));
   } else if (d.check) {
     const { data: { session } } = await db.auth.getSession();
-    const r = await fetch('/api/broadcast', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ action: 'check', id: +d.check }) });
+    const r = await fetch('/api/broadcast', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ action: 'sync', id: +d.check }) });
     toast((await r.json()).message); return load();
   } else return;
   toast('Done'); await load();
@@ -287,3 +310,51 @@ document.addEventListener('click', async e => {
   if (d.csv === 'users') csv('users', ok(await db.from('profiles').select('name,phone,email,balance,kyc')));
   if (d.csv === 'camps') csv('campaigns', ok(await db.from('campaigns').select('created_at,type,total,cost,status,message').order('id', { ascending: false })));
 });
+
+// রিপোর্ট, আবার কল ও নম্বর তালিকা
+const openForm = (type, list, message) => {
+  $$('.tab').forEach(t => t.classList.toggle('hidden', t.id !== type));
+  const form = $('#' + type);
+  form.elements.numbers.value = list.join(', ');
+  const saved = type === 'voice' && [...$('#voiceSel').options].some(o => o.value === message);
+  if (type === 'voice') $('#voiceSel').value = saved ? message : '';
+  form.elements.message.value = saved ? '' : message || '';
+  preview(form); form.scrollIntoView();
+};
+document.addEventListener('click', async e => {
+  const d = e.target.dataset;
+  if (d.sync) { e.target.disabled = true; toast(await sync(+d.sync)); await load(); }
+  if (e.target.hasAttribute('data-syncall')) {
+    e.target.disabled = true;
+    const open = ok(await db.from('campaigns').select('id').eq('status', 'submitted').limit(30));
+    for (const c of open) await sync(c.id);
+    toast(`${open.length}টি যাচাই হয়েছে`); await load();
+  }
+  if (d.again || d.reuse) {
+    const c = camps0.find(x => x.id == (d.again || d.reuse));
+    const list = d.again ? c.results.filter(x => !good(x)).map(x => x.phoneNumber) : c.numbers;
+    openForm(c.type, numbers(list.join(',')), c.message);
+  }
+  if (e.target.hasAttribute('data-save')) {
+    const form = e.target.closest('form'), list = numbers(form.elements.numbers.value);
+    if (!list.length) return toast('আগে নম্বর দিন');
+    const name = prompt('তালিকার নাম');
+    if (name) { ok(await db.from('contacts').insert({ name, numbers: list.join(',') })); toast('তালিকা সেভ হয়েছে'); await load(); }
+  }
+  // রিপোর্ট খুললে চলমান কল নিজে থেকে যাচাই হয়
+  if (d.tab === 'report') {
+    const open = camps0.filter(c => c.status === 'submitted').slice(0, 3);
+    for (const c of open) await sync(c.id).catch(() => {});
+    if (open.length) await load();
+  }
+});
+$$('.list').forEach(s => s.onchange = () => {
+  const l = lists.find(x => x.id == s.value), form = s.closest('form');
+  if (l) { form.elements.numbers.value = l.numbers; preview(form); }
+});
+
+// স্ক্রল করলে ধীরে ভেসে ওঠে
+if (window.IntersectionObserver) {
+  const seen = new IntersectionObserver(list => list.forEach(x => { if (x.isIntersecting) { x.target.classList.add('in-view'); seen.unobserve(x.target); setTimeout(() => x.target.classList.remove('rv', 'in-view'), 900); } }), { threshold: 0.1 });
+  $$('#landing section h2, #landing .card, #landing .use, #landing section svg.w-full').forEach(el => { el.classList.add('rv'); seen.observe(el); });
+}

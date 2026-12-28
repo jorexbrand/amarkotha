@@ -34,6 +34,42 @@ export default async function handler(req, res) {
     if (error) { console.error(error); return reply(500, 'মোছা যায়নি'); }
     return reply(200, 'ইউজার মুছে ফেলা হয়েছে');
   }
+  if (req.body?.action === 'voice-upload' || req.body?.action === 'voice-refresh') {
+    const { data: me } = await db.from('profiles').select('role, blocked').eq('id', user.id).single();
+    if (!me || me.blocked) return reply(403, 'আপনার অ্যাকাউন্ট বন্ধ আছে');
+    const headers = { Authorization: `Bearer ${env.AWAJ_API_KEY}`, Accept: 'application/json' };
+    try {
+      if (req.body.action === 'voice-refresh') {
+        const r = await fetch(AWAJ + '/voices', { headers, signal: AbortSignal.timeout(8000) });
+        const out = await r.json();
+        if (!r.ok) throw new Error(`Awaj voices ${r.status}`);
+        let q = db.from('voices').select('*').eq('status', 'pending');
+        if (me.role !== 'admin') q = q.eq('user_id', user.id);
+        const { data: mine } = await q;
+        for (const v of mine || []) {
+          const found = out.voices.find(x => x.name.toLowerCase() === v.name.toLowerCase());
+          if (found && found.status !== v.status) await db.from('voices').update({ status: found.status }).eq('id', v.id);
+        }
+        return reply(200, 'ভয়েসের অবস্থা দেখা হয়েছে');
+      }
+      const title = String(req.body.title || '').trim().slice(0, 60);
+      const ext = String(req.body.ext || '').toLowerCase();
+      const audio = Buffer.from(String(req.body.file || ''), 'base64');
+      if (!title || !['mp3', 'wav', 'ogg', 'm4a', 'aac', 'webm', 'flac'].includes(ext) || !audio.length || audio.length > 3145728) return reply(400, 'নাম ও ৩ MB-এর মধ্যে একটি অডিও দিন');
+      const { count, error: tableError } = await db.from('voices').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('status', 'pending');
+      if (tableError) throw tableError;
+      if (count >= 5) return reply(429, '৫টি অডিও অনুমোদনের অপেক্ষায় আছে, পরে আবার দিন');
+      const name = `ak_${user.id.slice(0, 8)}_${Date.now()}`;
+      const form = new FormData();
+      form.append('name', name);
+      form.append('audio', new Blob([audio]), `${name}.${ext}`);
+      const r = await fetch(AWAJ + '/voices/upload', { method: 'POST', headers, body: form, signal: AbortSignal.timeout(9000) });
+      if (!r.ok) { console.error('Awaj upload', r.status, await r.text()); return reply(502, 'অডিও আপলোড হয়নি'); }
+      const { error } = await db.from('voices').insert({ user_id: user.id, name, title });
+      if (error) throw error;
+      return reply(200, 'আপলোড হয়েছে, অনুমোদন হলে কল পাঠাতে পারবেন');
+    } catch (e) { console.error(e); return reply(502, 'অডিওর কাজটি করা যায়নি'); }
+  }
   if (req.body?.action === 'sync') {
     const { data: me } = await db.from('profiles').select('role').eq('id', user.id).single();
     const { data: c } = await db.from('campaigns').select('*').eq('id', req.body.id).single();
@@ -95,7 +131,8 @@ export default async function handler(req, res) {
     parts = len <= (gsm ? 160 : 70) ? 1 : Math.ceil(len / (gsm ? 153 : 67));
   } else if (voice) {
     const { data: s } = await db.from('settings').select('voices').single();
-    if (!s.voices.split(',').map(v => v.trim()).includes(voice)) return reply(400, 'এই Voice অনুমোদিত নয়');
+    const { data: own } = await db.from('voices').select('id').eq('user_id', user.id).eq('name', voice).eq('status', 'approved').maybeSingle();
+    if (!own && !s.voices.split(',').map(v => v.trim()).includes(voice)) return reply(400, 'এই Voice অনুমোদিত নয়');
   } else if (!message.trim() || message.length > 300) return reply(400, '১–৩০০ অক্ষরের লেখা দিন');
 
   // আগে balance কাটা হয় (row lock সহ), ব্যর্থ হলে ফেরত

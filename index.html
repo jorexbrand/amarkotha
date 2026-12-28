@@ -84,6 +84,8 @@ svg text{fill:#fff;font-size:34px;font-weight:700;text-anchor:middle;paint-order
 .use span{animation:bob 3s ease-in-out infinite}
 @keyframes drift{to{background-position:100% 100%}}@keyframes shine{60%,100%{transform:translateX(120%)}}@keyframes bob{50%{transform:translateY(-5px)}}
 @media(prefers-reduced-motion:reduce){.hero,.btn::after,.use span{animation:none}.rv{opacity:1;transform:none;transition:none}}
+.drop{@apply block text-center cursor-pointer rounded-2xl border-2 border-dashed border-emerald-400 bg-emerald-50/60 text-emerald-900 font-medium p-4 mb-3}
+.drop:focus-within{outline:3px solid #fbbf24}
 </style>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/js/fontawesome.min.js"></script><script defer src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/js/brands.min.js"></script>
 </head>
@@ -137,21 +139,24 @@ svg text{fill:#fff;font-size:34px;font-weight:700;text-anchor:middle;paint-order
 <div class="grid grid-cols-4 gap-2 mb-4"><button type="button" class="alt !px-1" data-amt="20">৳20</button><button type="button" class="alt !px-1" data-amt="50">৳50</button><button type="button" class="alt !px-1" data-amt="200">৳200</button><button type="button" class="alt !px-1" data-amt="500">৳500</button></div>
 <input name="amount" type="number" min="20" step="0.01" value="20" required class="in" aria-label="টাকার পরিমাণ"><input name="trx_id" required placeholder="TrxID লিখুন" class="in"><button class="btn green w-full">রিকোয়েস্ট পাঠান</button><div id="payList" class="mt-4 text-sm overflow-x-auto"></div></form>
 
-<form id="voice" class="tab card send hidden">
-<h2>Voice Campaign</h2>
-<select name="voice" id="voiceSel" class="in"></select>
-<textarea name="message" rows="3" maxlength="300" placeholder="AI Voice-এর জন্য লেখা (সর্বোচ্চ ৩০০ অক্ষর)" class="in"></textarea>
-<div class="flex gap-2 mb-2"><select class="list in !mb-0" aria-label="সেভ করা তালিকা"></select><button type="button" class="alt" data-save>তালিকা সেভ</button></div>
+<form id="voice" class="tab card send hidden !p-0 overflow-hidden"><div class="bg-gradient-to-br from-slate-900 to-emerald-800 text-white p-5"><p class="text-xl font-bold">ভয়েস কল পাঠান</p><p class="text-sm text-emerald-200">অডিও বাছুন, নম্বর দিন, পাঠান</p></div><div class="p-5">
+<div class="grid grid-cols-2 gap-3"><button type="button" class="alt on" data-vmode="audio">অডিও আপলোড</button><button type="button" class="alt" data-vmode="ai">AI ভয়েস</button></div>
+<p class="flex items-center gap-2 font-bold mt-5 mb-3"><span class="grid place-items-center w-7 h-7 rounded-full bg-emerald-600 text-white text-sm">1</span>ভয়েস</p>
+<div id="audioBox"><label class="drop">MP3 বা অডিও ফাইল বাছুন (সর্বোচ্চ ৩ MB)<input id="audioFile" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac" class="sr-only"></label>
+<div id="audioNew" class="hidden rounded-2xl bg-emerald-50 p-3 mb-3"><audio id="audioPrev" controls class="w-full mb-2"></audio><input id="audioTitle" maxlength="60" placeholder="অডিওর একটি নাম দিন" class="in"><button type="button" id="audioSend" class="btn green w-full">অনুমোদনের জন্য আপলোড করুন</button></div>
+<div id="voiceList" class="mb-3"></div><label class="text-sm font-medium">কলে যে ভয়েস যাবে<select name="voice" id="voiceSel" class="in mt-1"></select></label></div>
+<div id="aiBox" class="hidden"><textarea name="message" rows="3" maxlength="300" placeholder="যা বলতে চান বাংলায় লিখুন (সর্বোচ্চ ৩০০ অক্ষর)" class="in"></textarea></div>
+<p class="flex items-center gap-2 font-bold mt-5 mb-3"><span class="grid place-items-center w-7 h-7 rounded-full bg-emerald-600 text-white text-sm">2</span>নম্বর</p><div class="flex gap-2 mb-2"><select class="list in !mb-0" aria-label="সেভ করা তালিকা"></select><button type="button" class="alt" data-save>তালিকা সেভ</button></div>
 <textarea name="numbers" rows="4" required placeholder="01712345678, 01812345678" class="in"></textarea>
-<input type="file" accept=".csv,.txt" class="in">
-<p class="cost mb-3 font-bold"></p><button class="btn">কল পাঠান</button></form>
+<label class="drop">নম্বরের ফাইল আনুন (CSV বা TXT)<input type="file" accept=".csv,.txt,text/csv,text/plain" class="numfile sr-only"></label>
+<p class="flex items-center gap-2 font-bold mt-5 mb-3"><span class="grid place-items-center w-7 h-7 rounded-full bg-emerald-600 text-white text-sm">3</span>পাঠান</p><p class="cost rounded-2xl bg-slate-100 p-3 mb-4 font-bold"></p><button class="btn green w-full !py-3 text-lg">কল পাঠান</button></div></form>
 
 <form id="sms" class="tab card send hidden">
 <h2>Bulk SMS</h2><p class="text-sm mb-2">Promotional SMS সকাল ৯টা থেকে রাত ৮টার মধ্যে ডেলিভারি হয়।</p>
 <textarea name="message" rows="4" required placeholder="আপনার মেসেজ" class="in"></textarea>
 <div class="flex gap-2 mb-2"><select class="list in !mb-0" aria-label="সেভ করা তালিকা"></select><button type="button" class="alt" data-save>তালিকা সেভ</button></div>
 <textarea name="numbers" rows="4" required placeholder="01712345678, 01812345678" class="in"></textarea>
-<input type="file" accept=".csv,.txt" class="in">
+<label class="drop">নম্বরের ফাইল আনুন (CSV বা TXT)<input type="file" accept=".csv,.txt,text/csv,text/plain" class="numfile sr-only"></label>
 <p class="cost mb-3 font-bold"></p><button class="btn">SMS পাঠান</button></form>
 
 <div class="hidden"></div><div id="report" class="tab card hidden overflow-x-auto"></div>

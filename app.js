@@ -32,7 +32,26 @@ function setPay() {
   $('#payNote').textContent = cfg.pay_note || '';
 }
 const badge = '<svg class="w-5 h-5 inline-block text-sky-500" viewBox="0 0 24 24" fill="currentColor" aria-label="Verified"><path d="M12 2l2.4 2.2 3.2-.2.8 3.1 2.7 1.8-1.200 3.1 1.200 3.1-2.700 1.800-.8 3.100-3.200-.2L12 22l-2.400-2.200-3.200.2-.8-3.100-2.700-1.800L4.100 12 2.900 8.900l2.700-1.800.8-3.100 3.200.2z"/><path d="M8 12l3 3 5-6" fill="none" stroke="#fff" stroke-width="2"/></svg>';
-let camps0 = [], lists = [];
+let camps0 = [], lists = [], myVoices = [], vmode = 'audio';
+function setVoice(m) {
+  vmode = m;
+  $('#audioBox').classList.toggle('hidden', m !== 'audio');
+  $('#aiBox').classList.toggle('hidden', m !== 'ai');
+  $$('[data-vmode]').forEach(x => x.classList.toggle('on', x.dataset.vmode === m));
+  if (m === 'ai') $('#voiceSel').value = ''; else $('#voice').elements.message.value = '';
+}
+function drawVoices() {
+  const chosen = $('#voiceSel').value, open = cfg.voices.split(',').map(v => v.trim()).filter(Boolean);
+  $('#voiceSel').innerHTML = '<option value="">ভয়েস বাছুন</option>' + myVoices.filter(v => v.status === 'approved').map(v => `<option value="${esc(v.name)}">${esc(v.title)}</option>`).join('') + open.map(v => `<option>${esc(v)}</option>`).join('');
+  $('#voiceSel').value = chosen;
+  const tag = { approved: ['অনুমোদিত', 'bg-emerald-100 text-emerald-800'], pending: ['অপেক্ষমাণ', 'bg-amber-100 text-amber-900'], rejected: ['বাতিল', 'bg-red-100 text-red-800'] };
+  $('#voiceList').innerHTML = myVoices.slice(0, 8).map(v => { const [t, c] = tag[v.status] || tag.pending; return `<div class="flex justify-between items-center gap-2 border rounded-xl p-3 mb-2"><span class="truncate">${esc(v.title)}</span><span class="text-xs rounded-full px-3 py-1 ${c}">${t}</span></div>`; }).join('') + (myVoices.some(v => v.status === 'pending') ? '<button type="button" class="alt w-full" id="voiceCheck">অনুমোদন হয়েছে কি না দেখুন</button>' : '');
+}
+async function voiceApi(body) {
+  const { data: { session } } = await db.auth.getSession();
+  const r = await fetch('/api/broadcast', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify(body) });
+  const out = await r.json(); toast(out.message); return r.ok;
+}
 const good = x => ['answered', 'delivered', 'sent'].includes(x.status);
 const label = { delivered: 'পৌঁছেছে', sent: 'পাঠানো হয়েছে', cancelled: 'বাতিল', answered: 'ধরেছেন', not_answered: 'ধরেননি', busy: 'ব্যস্ত', rejected: 'কেটে দিয়েছেন', failed: 'যায়নি', pending: 'অপেক্ষমাণ', unknown: 'অজানা', submitted: 'চলছে', completed: 'সম্পন্ন', refunded: 'টাকা ফেরত', review: 'যাচাই চলছে', processing: 'প্রক্রিয়াধীন' };
 function renderReport() {
@@ -40,7 +59,7 @@ function renderReport() {
     const r = c.results || [], ans = r.filter(good), v = c.type === 'voice', secs = ans.reduce((s, x) => s + (+x.duration || 0), 0);
     const stat = (t, v) => `<div class="rounded-xl bg-slate-50 p-2 text-center"><b class="block text-lg">${v}</b><span class="text-xs">${t}</span></div>`;
     return `<div class="border rounded-2xl p-3 mb-3"><div class="flex justify-between gap-2"><b>${c.type === 'voice' ? 'ভয়েস কল' : 'SMS'} · ${day(c.created_at)}</b><span class="text-sm">${label[c.status] || c.status}</span></div>
-    <p class="text-sm text-slate-500 break-words my-1">${esc(c.message)}</p>
+    <p class="text-sm text-slate-500 break-words my-1">${esc(myVoices.find(x => x.name === c.message)?.title || c.message)}</p>
     <div class="grid grid-cols-3 gap-2 my-2">${stat('মোট নম্বর', c.total)}${stat('খরচ', taka(c.status === 'refunded' ? 0 : c.cost - (c.refunded || 0)))}${stat('ফেরত', taka(c.status === 'refunded' ? c.cost : c.refunded || 0))}${r.length ? stat(v ? 'ধরেছেন' : 'গেছে', ans.length) + stat(v ? 'ধরেননি' : 'যায়নি', r.length - ans.length) + (v ? stat('গড় শোনা (সেকেন্ড)', ans.length ? Math.round(secs / ans.length) : 0) : '') : ''}</div>
     ${r.length ? `<details class="mb-2"><summary class="cursor-pointer text-indigo-700">বিস্তারিত দেখুন</summary>${table(v ? ['নম্বর', 'ফল', 'সেকেন্ড'] : ['নম্বর', 'ফল'], r.map(x => [esc(x.phoneNumber), !v && x.status === 'rejected' ? 'বাতিল' : label[x.status] || esc(x.status), ...(v ? [+x.duration || 0] : [])]))}</details>` : ''}
     <div class="flex flex-wrap gap-2">${c.status === 'submitted' ? `<button class="btn" data-sync="${c.id}">রিপোর্ট আপডেট</button>` : ''}${r.length > ans.length ? `<button class="btn green" data-again="${c.id}">${v ? 'না ধরা নম্বরে আবার কল' : 'যাদের যায়নি তাদের আবার পাঠান'}</button>` : ''}${c.numbers ? `<button class="alt" data-reuse="${c.id}">এই তালিকায় আবার পাঠান</button>` : ''}</div></div>`;
@@ -89,6 +108,8 @@ async function load() {
   $$('.send').forEach(preview);
   const mine = q => db.from(q).select('*').eq('user_id', me.id).order('id', { ascending: false }).limit(100);
   $('#payList').innerHTML = table(['তারিখ', 'TrxID', 'টাকা', 'Status'], ok(await mine('payments')).map(p => [day(p.created_at), esc(p.trx_id), taka(p.amount), p.status]));
+  myVoices = (await db.from('voices').select('*').eq('user_id', me.id).order('id', { ascending: false })).data || [];
+  drawVoices();
   camps0 = ok(await mine('campaigns'));
   renderReport();
   lists = ok(await db.from('contacts').select('*').order('id'));
@@ -225,10 +246,18 @@ $('#kyc').onsubmit = async e => {
 };
 $$('.send').forEach(form => {
   form.oninput = () => preview(form);
-  form.querySelector('[type=file]').onchange = async e => { if (e.target.files[0]) form.numbers.value = await e.target.files[0].text(); preview(form); };
+  form.querySelector('.numfile').onchange = async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const found = numbers((await file.text()).replace(/[\t ]+/g, ','));
+    e.target.value = '';
+    if (!found.length) return toast('এই ফাইলে কোনো সঠিক মোবাইল নম্বর নেই');
+    form.elements.numbers.value = found.join(', '); preview(form); toast(`${found.length}টি নম্বর আনা হয়েছে`);
+  };
   form.onsubmit = async e => {
     e.preventDefault();
     const list = numbers(form.numbers.value), btn = e.submitter;
+    if (form.id === 'voice' && vmode === 'audio' && !form.elements.voice.value) return toast('আগে একটি অনুমোদিত ভয়েস বাছুন');
     if (!list.length || list.length > 999) return toast('১ থেকে ৯৯৯টি সঠিক নম্বর দিন');
     if (!confirm(form.querySelector('.cost').textContent + '\nপাঠাবেন?')) return;
     btn.disabled = true;
@@ -334,7 +363,7 @@ const openForm = (type, list, message) => {
   const form = $('#' + type);
   form.elements.numbers.value = list.join(', ');
   const saved = type === 'voice' && [...$('#voiceSel').options].some(o => o.value === message);
-  if (type === 'voice') $('#voiceSel').value = saved ? message : '';
+  if (type === 'voice') { setVoice(saved ? 'audio' : 'ai'); $('#voiceSel').value = saved ? message : ''; }
   form.elements.message.value = saved ? '' : message || '';
   preview(form); form.scrollIntoView();
 };
@@ -407,3 +436,30 @@ document.addEventListener('click', async e => {
 });
 
 $('#footWa').onclick = () => window.open('https://wa.me/' + (cfg?.support || '8801954611659').replace(/\D/g, ''), '_blank', 'noopener');
+
+// অডিও আপলোড
+$('#audioFile').onchange = e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  if (file.size > 3145728) { e.target.value = ''; return toast('৩ MB-এর ছোট অডিও দিন'); }
+  $('#audioPrev').src = URL.createObjectURL(file);
+  $('#audioTitle').value = file.name.replace(/\.[^.]+$/, '').slice(0, 60);
+  $('#audioNew').classList.remove('hidden');
+};
+$('#audioSend').onclick = () => {
+  const file = $('#audioFile').files[0], title = $('#audioTitle').value.trim(), btn = $('#audioSend');
+  if (!file || !title) return toast('অডিও ও নাম দিন');
+  btn.disabled = true;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      if (await voiceApi({ action: 'voice-upload', title, ext: file.name.split('.').pop(), file: reader.result.split(',')[1] })) { $('#audioFile').value = ''; $('#audioNew').classList.add('hidden'); await load(); }
+    } catch { toast('সংযোগ সমস্যা, আবার চেষ্টা করুন'); }
+    btn.disabled = false;
+  };
+  reader.readAsDataURL(file);
+};
+document.addEventListener('click', async e => {
+  if (e.target.dataset.vmode) setVoice(e.target.dataset.vmode);
+  if (e.target.id === 'voiceCheck') { e.target.disabled = true; await voiceApi({ action: 'voice-refresh' }); await load(); }
+});

@@ -20,7 +20,19 @@ export default async function handler(req, res) {
       const out = await r.json();
       if (!r.ok || !Number.isFinite(Number(out.balance))) throw new Error(`Awaj balance ${r.status}`);
       return res.status(200).json({ balance: Number(out.balance) });
-    } catch (e) { console.error(e); return reply(502, 'AwajDigital ব্যালেন্স আনা যায়নি, API key দেখুন'); }
+    } catch (e) { console.error(e); return reply(502, 'মেইন সার্ভার ব্যালেন্স আনা যায়নি, API key দেখুন'); }
+  }
+  if (req.body?.action === 'delete') {
+    const { data: me } = await db.from('profiles').select('role').eq('id', user.id).single();
+    const { data: target } = await db.from('profiles').select('role').eq('id', req.body.id).single();
+    if (me?.role !== 'admin' || !target || target.role === 'admin') return reply(403, 'মোছা যাবে না');
+    for (const table of ['balance_log', 'payments', 'campaigns']) {
+      const { error } = await db.from(table).delete().eq('user_id', req.body.id);
+      if (error) return reply(500, 'মোছা যায়নি');
+    }
+    const { error } = await db.auth.admin.deleteUser(req.body.id);
+    if (error) { console.error(error); return reply(500, 'মোছা যায়নি'); }
+    return reply(200, 'ইউজার মুছে ফেলা হয়েছে');
   }
   if (req.body?.action === 'sync') {
     const { data: me } = await db.from('profiles').select('role').eq('id', user.id).single();

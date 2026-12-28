@@ -114,6 +114,9 @@ async function loadAdmin() {
   const sent = ok(await db.from('campaigns').select('*')).filter(c => c.status !== 'refunded');
   const total = (rows, k) => taka(rows.reduce((s, r) => s + Number(r[k]), 0));
   $('#stats').insertAdjacentHTML('beforeend', [['আজকের রিচার্জ', total(paid.filter(p => today(p.created_at)), 'amount')], ['আজকের বিক্রি', total(sent.filter(c => today(c.created_at)), 'cost')], ['মোট বিক্রি', total(sent, 'cost')]].map(x => `<div class="card">${x[0]}<div class="text-xl font-bold">${x[1]}</div></div>`).join('') + '<button class="alt col-span-3" data-csv="users">ইউজার তালিকা ডাউনলোড</button><button class="alt col-span-3" data-csv="camps">ক্যাম্পেইন ডাউনলোড</button>');
+  const owed = users.filter(u => u.role !== 'admin').reduce((s, u) => s + Number(u.balance), 0);
+  $('#stats').insertAdjacentHTML('afterbegin', '<div id="awaj" class="col-span-3 rounded-2xl p-4 text-white bg-gradient-to-br from-orange-500 to-red-700 shadow-lg"></div>');
+  showAwaj(owed);
   const inp = (c, v, ph) => `<input class="${c} border rounded p-1 w-24" type="number" step="0.01" value="${v ?? ''}" placeholder="${ph}">`;
   $('#aUsers').innerHTML = table(['Email', 'Balance', '± টাকা', 'Voice rate', 'SMS rate', 'প্রতিষ্ঠান / NID', 'KYC', ''], users.map(u => [`<span>${esc(u.name)} ${u.kyc === 'verified' ? badge : ''}<br>${esc(u.phone)}<br>${email[u.id]}</span>`, taka(u.balance), inp('add', '', '0'), inp('v', u.voice_rate, 'global'), inp('s', u.sms_rate, 'global'), `${esc(u.org_name)}<br>${esc(u.nid)}`,
     `<select class="k border rounded p-1">${['none', 'pending', 'verified', 'rejected'].map(k => `<option ${k === u.kyc ? 'selected' : ''}>${k}</option>`).join('')}</select>`, `<button class="btn" data-user="${u.id}">Save</button> <button class="alt" data-block="${u.id}" data-to="${u.blocked ? '' : 1}">${u.blocked ? 'Unblock' : 'Block'}</button>`]));
@@ -357,4 +360,18 @@ $$('.list').forEach(s => s.onchange = () => {
 if (window.IntersectionObserver) {
   const seen = new IntersectionObserver(list => list.forEach(x => { if (x.isIntersecting) { x.target.classList.add('in-view'); seen.unobserve(x.target); setTimeout(() => x.target.classList.remove('rv', 'in-view'), 900); } }), { threshold: 0.1 });
   $$('#landing section h2, #landing .card, #landing .use, #landing section svg.w-full').forEach(el => { el.classList.add('rv'); seen.observe(el); });
+}
+
+async function showAwaj(owed) {
+  const box = $('#awaj');
+  box.innerHTML = 'AwajDigital ব্যালেন্স লোড হচ্ছে...';
+  let out;
+  try {
+    const { data: { session } } = await db.auth.getSession();
+    const r = await fetch('/api/broadcast', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ action: 'balance' }) });
+    out = await r.json();
+  } catch { out = { message: 'সংযোগ সমস্যা' }; }
+  const has = out.balance !== undefined;
+  box.innerHTML = `<p class="text-sm">AwajDigital ব্যালেন্স</p><b class="block text-3xl">${has ? taka(out.balance) : '—'}</b><p class="text-sm my-2">${has ? (out.balance < owed ? 'সতর্কতা: ইউজারদের জমা ব্যালেন্সের (' + taka(owed) + ') চেয়ে কম। AwajDigital-এ রিচার্জ করুন।' : 'ইউজারদের জমা ব্যালেন্স: ' + taka(owed)) : esc(out.message)}</p><button type="button" class="alt" id="awajAgain">আবার দেখুন</button>`;
+  $('#awajAgain').onclick = () => showAwaj(owed);
 }

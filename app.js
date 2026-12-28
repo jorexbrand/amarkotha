@@ -10,7 +10,7 @@ const taka = n => '৳' + Number(n).toFixed(2);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.remove('hidden'); clearTimeout(t.x); t.x = setTimeout(() => t.classList.add('hidden'), 5000); };
 const ok = ({ data, error }) => { if (error) { toast(error.message); throw error; } return data; };
-const rate = t => Number(me?.[t + '_rate'] ?? cfg?.[t + '_rate']);
+const rate = t => Number(me?.[t + '_rate'] ?? cfg?.[t + '_rate']) * (1 - (me?.discount || 0) / 100);
 const numbers = s => [...new Set(s.split(/[,;\n\r]+/).map(x => x.replace(/[^\d]/g, '').replace(/^880/, '0')).filter(x => /^01[3-9]\d{8}$/.test(x)))];
 function parts(text) {
   const gsm = /^[\n\r -_a-~]*$/.test(text);
@@ -76,10 +76,10 @@ async function load() {
   $('#burger').classList.toggle('hidden', !me); $('#bell').classList.toggle('hidden', !me);
   if (cfg.demo_text) $('#demoText').value = cfg.demo_text;
   if (cfg.headline) $('#headline').textContent = cfg.headline;
-  if (cfg.support) { $('#supportNo').textContent = cfg.support; }
+  if (cfg.support) { }
   if (!me) return show('landing');
   show('dash');
-  $('#who').innerHTML = `<span>${esc(me.name || me.email)}</span>${me.kyc === 'verified' ? badge : ''}`;
+  $('#who').innerHTML = `<span>${esc(me.name || me.email)}</span>${me.kyc === 'verified' ? badge : ''}${me.discount > 0 ? `<span class="text-xs rounded-full bg-amber-300 px-2 py-0.5">${+me.discount}% ছাড়</span>` : ''}`;
   $('#bal').textContent = taka(me.balance);
   $('#vr').textContent = taka(rate('voice'));
   $('#sr').textContent = taka(rate('sms'));
@@ -108,18 +108,31 @@ async function loadAdmin() {
   const pays = ok(await db.from('payments').select('*').eq('status', 'pending').order('id'));
   $('#aPay').innerHTML = table(['User', 'Method', 'TrxID', 'টাকা', ''], pays.map(p => [email[p.user_id], esc(p.method), esc(p.trx_id), taka(p.amount),
     `<button class="btn" data-pay="${p.id}" data-ok="1">Approve</button> <button class="alt" data-pay="${p.id}" data-ok="">Reject</button>`]));
-  $('#stats').innerHTML = [['ইউজার', users.length], ['ইউজারদের মোট ব্যালেন্স', taka(users.reduce((s, u) => s + Number(u.balance), 0))], ['পেন্ডিং রিচার্জ', pays.length]].map(x => `<div class="card">${x[0]}<div class="text-2xl font-bold">${x[1]}</div></div>`).join('');
   const today = t => new Date(t).toDateString() === new Date().toDateString();
   const paid = ok(await db.from('payments').select('*').eq('status', 'approved'));
   const sent = ok(await db.from('campaigns').select('*')).filter(c => c.status !== 'refunded');
   const total = (rows, k) => taka(rows.reduce((s, r) => s + Number(r[k]), 0));
-  $('#stats').insertAdjacentHTML('beforeend', [['আজকের রিচার্জ', total(paid.filter(p => today(p.created_at)), 'amount')], ['আজকের বিক্রি', total(sent.filter(c => today(c.created_at)), 'cost')], ['মোট বিক্রি', total(sent, 'cost')]].map(x => `<div class="card">${x[0]}<div class="text-xl font-bold">${x[1]}</div></div>`).join('') + '<button class="alt col-span-3" data-csv="users">ইউজার তালিকা ডাউনলোড</button><button class="alt col-span-3" data-csv="camps">ক্যাম্পেইন ডাউনলোড</button>');
   const owed = users.filter(u => u.role !== 'admin').reduce((s, u) => s + Number(u.balance), 0);
-  $('#stats').insertAdjacentHTML('afterbegin', '<div id="awaj" class="col-span-3 rounded-2xl p-4 text-white bg-gradient-to-br from-orange-500 to-red-700 shadow-lg"></div>');
+  const day0 = paid.filter(p => today(p.created_at)), sale0 = sent.filter(c => today(c.created_at));
+  const payRows = l => table(['ইউজার', 'টাকা', 'TrxID', 'তারিখ'], l.map(p => [email[p.user_id], taka(p.amount), esc(p.trx_id), day(p.created_at)]));
+  const campRows = l => table(['ইউজার', 'ধরন', 'নম্বর', 'খরচ', 'তারিখ'], l.slice(-100).reverse().map(c => [email[c.user_id], c.type, c.total, taka(c.cost), day(c.created_at)]));
+  const cards = [['ইউজার', users.length, 'from-indigo-500 to-indigo-700', () => openSec(2)],
+    ['ইউজারদের ব্যালেন্স', taka(owed), 'from-emerald-500 to-emerald-700', () => table(['ইউজার', 'ব্যালেন্স'], [...users].sort((x, y) => y.balance - x.balance).map(u => [esc(u.name || u.email), taka(u.balance)]))],
+    ['পেন্ডিং রিচার্জ', pays.length, 'from-amber-500 to-orange-600', () => openSec(1)],
+    ['আজকের রিচার্জ', total(day0, 'amount'), 'from-sky-500 to-blue-700', () => payRows(day0)],
+    ['আজকের বিক্রি', total(sale0, 'cost'), 'from-fuchsia-500 to-purple-700', () => campRows(sale0)],
+    ['মোট বিক্রি', total(sent, 'cost'), 'from-rose-500 to-red-700', () => campRows(sent)]];
+  $('#stats').className = 'grid grid-cols-2 md:grid-cols-3 gap-3';
+  $('#stats').innerHTML = '<div id="awaj" class="col-span-full"></div>' + cards.map((c, i) => `<button type="button" data-stat="${i}" class="text-left rounded-2xl p-4 text-white bg-gradient-to-br ${c[2]} shadow-lg active:scale-95 transition"><span class="block text-sm opacity-90 pointer-events-none">${c[0]}</span><b class="block text-2xl my-1 pointer-events-none">${c[1]}</b><span class="text-xs opacity-80 pointer-events-none">বিস্তারিত দেখুন ›</span></button>`).join('') + '<div id="statView" class="col-span-full card hidden overflow-x-auto"></div><button type="button" class="alt col-span-full" data-csv="users">ইউজার তালিকা ডাউনলোড</button><button type="button" class="alt col-span-full" data-csv="camps">ক্যাম্পেইন ডাউনলোড</button>';
+  $$('[data-stat]').forEach(btn => btn.onclick = () => {
+    const card = cards[btn.dataset.stat], html = card[3](), view = $('#statView');
+    if (!html) return;
+    view.innerHTML = `<h2>${card[0]}</h2>${html}`; view.classList.remove('hidden'); view.scrollIntoView?.({ behavior: 'smooth' });
+  });
   showAwaj(owed);
   const inp = (c, v, ph) => `<input class="${c} border rounded p-1 w-24" type="number" step="0.01" value="${v ?? ''}" placeholder="${ph}">`;
-  $('#aUsers').innerHTML = table(['Email', 'Balance', '± টাকা', 'Voice rate', 'SMS rate', 'প্রতিষ্ঠান / NID', 'KYC', ''], users.map(u => [`<span>${esc(u.name)} ${u.kyc === 'verified' ? badge : ''}<br>${esc(u.phone)}<br>${email[u.id]}</span>`, taka(u.balance), inp('add', '', '0'), inp('v', u.voice_rate, 'global'), inp('s', u.sms_rate, 'global'), `${esc(u.org_name)}<br>${esc(u.nid)}`,
-    `<select class="k border rounded p-1">${['none', 'pending', 'verified', 'rejected'].map(k => `<option ${k === u.kyc ? 'selected' : ''}>${k}</option>`).join('')}</select>`, `<button class="btn" data-user="${u.id}">Save</button> <button class="alt" data-block="${u.id}" data-to="${u.blocked ? '' : 1}">${u.blocked ? 'Unblock' : 'Block'}</button>`]));
+  $('#aUsers').innerHTML = table(['ইউজার', 'ব্যালেন্স', '± টাকা', 'স্পেশাল ভয়েস রেট', 'স্পেশাল SMS রেট', 'ছাড় %', 'প্রতিষ্ঠান / NID', 'KYC', ''], users.map(u => [`<span>${esc(u.name)} ${u.kyc === 'verified' ? badge : ''}<br>${esc(u.phone)}<br>${email[u.id]}</span>`, taka(u.balance), inp('add', '', '0'), inp('v', u.voice_rate, 'global'), inp('s', u.sms_rate, 'global'), inp('disc', u.discount || '', '0'), `${esc(u.org_name)}<br>${esc(u.nid)}`,
+    `<select class="k border rounded p-1">${['none', 'pending', 'verified', 'rejected'].map(k => `<option ${k === u.kyc ? 'selected' : ''}>${k}</option>`).join('')}</select>`, `<button class="btn" data-user="${u.id}">Save</button> <button class="alt" data-block="${u.id}" data-to="${u.blocked ? '' : 1}">${u.blocked ? 'Unblock' : 'Block'}</button>` + (u.role === 'admin' ? '' : ` <button class="btn red" data-del="${u.id}">মুছুন</button>`)]));
   const camps = ok(await db.from('campaigns').select('*').order('id', { ascending: false }).limit(100));
   const missed = camps.flatMap(c => (c.results || []).filter(x => !good(x)).map(x => [email[c.user_id], esc(x.phoneNumber), label[x.status] || esc(x.status), day(c.created_at)]));
   $('#aCamp').innerHTML = `<button class="btn mb-3" data-syncall>সব রিপোর্ট আপডেট</button><h2>যেসব নম্বরে কল বা SMS যায়নি</h2>` + table(['User', 'নম্বর', 'ফল', 'তারিখ'], missed.slice(0, 200)) + '<h2 class="mt-5">সব ক্যাম্পেইন</h2>' + table(['User', 'ধরন', 'খরচ', 'Status', 'Ref', ''], camps.map(c => [email[c.user_id], c.type, taka(c.cost), c.status, esc(c.ref), c.status === 'refunded' ? '' : (c.status === 'submitted' ? `<button class="alt" data-check="${c.id}">Check</button> ` : '') + `<button class="alt" data-refund="${c.id}">Refund</button>`]));
@@ -243,10 +256,11 @@ document.addEventListener('click', async e => {
     const row = e.target.closest('tr'), val = c => row.querySelector(c).value;
     if (+val('.add') && !confirm(`Balance ${val('.add')} টাকা পরিবর্তন করবেন?`)) return;
     ok(await db.rpc('admin_user', { p_user: d.user, p_add: +val('.add') || 0, p_voice: +val('.v') || null, p_sms: +val('.s') || null, p_kyc: val('.k') }));
+    ok(await db.rpc('set_discount', { p_user: d.user, p_disc: +val('.disc') || 0 }));
   } else if (d.block) {
     ok(await db.rpc('set_block', { p_user: d.block, p_block: !!d.to }));
   } else if (d.refund) {
-    if (!confirm('AwajDigital-এ যাচাই করেছেন? Refund করবেন?')) return;
+    if (!confirm('মেইন সার্ভার-এ যাচাই করেছেন? Refund করবেন?')) return;
     ok(await db.rpc('refund_campaign', { p_id: +d.refund }));
   } else if (d.check) {
     const { data: { session } } = await db.auth.getSession();
@@ -364,7 +378,7 @@ if (window.IntersectionObserver) {
 
 async function showAwaj(owed) {
   const box = $('#awaj');
-  box.innerHTML = 'AwajDigital ব্যালেন্স লোড হচ্ছে...';
+  box.innerHTML = '<div class="rounded-3xl p-5 bg-slate-900 text-white animate-pulse">মেইন সার্ভার ব্যালেন্স লোড হচ্ছে...</div>';
   let out;
   try {
     const { data: { session } } = await db.auth.getSession();
@@ -372,6 +386,24 @@ async function showAwaj(owed) {
     out = await r.json();
   } catch { out = { message: 'সংযোগ সমস্যা' }; }
   const has = out.balance !== undefined;
-  box.innerHTML = `<p class="text-sm">AwajDigital ব্যালেন্স</p><b class="block text-3xl">${has ? taka(out.balance) : '—'}</b><p class="text-sm my-2">${has ? (out.balance < owed ? 'সতর্কতা: ইউজারদের জমা ব্যালেন্সের (' + taka(owed) + ') চেয়ে কম। AwajDigital-এ রিচার্জ করুন।' : 'ইউজারদের জমা ব্যালেন্স: ' + taka(owed)) : esc(out.message)}</p><button type="button" class="alt" id="awajAgain">আবার দেখুন</button>`;
+  const low = has && out.balance < owed;
+  box.innerHTML = `<div class="relative overflow-hidden rounded-3xl p-5 text-white bg-gradient-to-br from-slate-900 via-indigo-950 to-emerald-900 shadow-xl">
+    <div class="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-emerald-400/20"></div>
+    <div class="flex justify-between items-center"><span class="text-sm text-slate-300 flex items-center gap-2"><i class="w-2.5 h-2.5 rounded-full ${has ? 'bg-emerald-400 animate-pulse' : 'bg-red-400'}"></i>মেইন সার্ভার ব্যালেন্স</span>
+    <button type="button" id="awajAgain" class="relative w-10 h-10 rounded-full bg-white/15 text-xl" aria-label="আবার দেখুন">&#8635;</button></div>
+    <b class="block text-4xl my-2 tabular-nums">${has ? taka(out.balance) : '—'}</b>
+    <p class="inline-block text-sm rounded-full px-3 py-1 ${!has || low ? 'bg-amber-400 text-slate-900' : 'bg-white/10'}">${has ? (low ? 'ব্যালেন্স কম, মেইন সার্ভারে রিচার্জ করুন' : 'ব্যালেন্স পর্যাপ্ত আছে') : esc(out.message)}</p>
+    <p class="text-xs text-slate-300 mt-3">ইউজারদের জমা ব্যালেন্স: ${taka(owed)}</p></div>`;
   $('#awajAgain').onclick = () => showAwaj(owed);
 }
+
+document.addEventListener('click', async e => {
+  const id = e.target.dataset.del;
+  if (!id) return;
+  if (prompt('এই ইউজার, তার ব্যালেন্স ও সব হিসাব স্থায়ীভাবে মুছে যাবে। নিশ্চিত হলে DELETE লিখুন') !== 'DELETE') return;
+  const { data: { session } } = await db.auth.getSession();
+  const r = await fetch('/api/broadcast', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ action: 'delete', id }) });
+  toast((await r.json()).message); await load();
+});
+
+$('#footWa').onclick = () => window.open('https://wa.me/' + (cfg?.support || '8801954611659').replace(/\D/g, ''), '_blank', 'noopener');

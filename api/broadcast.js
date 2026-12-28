@@ -12,6 +12,16 @@ export default async function handler(req, res) {
   const { data: { user } } = await db.auth.getUser(token);
   if (!user) return reply(401, 'আবার Login করুন');
 
+  if (req.body?.action === 'balance') {
+    const { data: me } = await db.from('profiles').select('role').eq('id', user.id).single();
+    if (me?.role !== 'admin') return reply(403, 'অনুমতি নেই');
+    try {
+      const r = await fetch(AWAJ + '/balance', { headers: { Authorization: `Bearer ${env.AWAJ_API_KEY}`, Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+      const out = await r.json();
+      if (!r.ok || !Number.isFinite(Number(out.balance))) throw new Error(`Awaj balance ${r.status}`);
+      return res.status(200).json({ balance: Number(out.balance) });
+    } catch (e) { console.error(e); return reply(502, 'AwajDigital ব্যালেন্স আনা যায়নি, API key দেখুন'); }
+  }
   if (req.body?.action === 'sync') {
     const { data: me } = await db.from('profiles').select('role').eq('id', user.id).single();
     const { data: c } = await db.from('campaigns').select('*').eq('id', req.body.id).single();

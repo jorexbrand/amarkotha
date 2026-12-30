@@ -56,16 +56,18 @@ export default async function handler(req, res) {
       const ext = String(req.body.ext || '').toLowerCase();
       const audio = Buffer.from(String(req.body.file || ''), 'base64');
       if (!title || !['mp3', 'wav', 'ogg', 'm4a', 'aac', 'webm', 'flac'].includes(ext) || !audio.length || audio.length > 3145728) return reply(400, 'নাম ও ৩ MB-এর মধ্যে একটি অডিও দিন');
-      const { count, error: tableError } = await db.from('voices').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('status', 'pending');
+      const { count, error: tableError } = await db.from('voices').select('id', { count: 'exact', head: true }).eq('user_id', user.id).gte('created_at', new Date(Date.now() - 86400000).toISOString());
       if (tableError) throw tableError;
-      if (count >= 5) return reply(429, '৫টি অডিও অনুমোদনের অপেক্ষায় আছে, পরে আবার দিন');
+      if (count >= 10 && me.role !== 'admin') return reply(429, 'দিনে ১০টির বেশি অডিও আপলোড করা যাবে না');
       const name = `ak_${user.id.slice(0, 8)}_${Date.now()}`;
       const form = new FormData();
       form.append('name', name);
       form.append('audio', new Blob([audio]), `${name}.${ext}`);
       const r = await fetch(AWAJ + '/voices/upload', { method: 'POST', headers, body: form, signal: AbortSignal.timeout(9000) });
       if (!r.ok) { console.error('Awaj upload', r.status, await r.text()); return reply(502, 'অডিও আপলোড হয়নি'); }
-      const { error } = await db.from('voices').insert({ user_id: user.id, name, title });
+      const path = `${user.id}/${name}.${ext}`;
+      const saved = await db.storage.from('user-voices').upload(path, audio, { contentType: `audio/${ext === 'mp3' ? 'mpeg' : ext === 'm4a' ? 'mp4' : ext}` });
+      const { error } = await db.from('voices').insert({ user_id: user.id, name, title, path: saved.error ? null : path });
       if (error) throw error;
       return reply(200, 'আপলোড হয়েছে, অনুমোদন হলে কল পাঠাতে পারবেন');
     } catch (e) { console.error(e); return reply(502, 'অডিওর কাজটি করা যায়নি'); }
@@ -131,7 +133,7 @@ export default async function handler(req, res) {
     parts = len <= (gsm ? 160 : 70) ? 1 : Math.ceil(len / (gsm ? 153 : 67));
   } else if (voice) {
     const { data: s } = await db.from('settings').select('voices').single();
-    const { data: own } = await db.from('voices').select('id').eq('user_id', user.id).eq('name', voice).eq('status', 'approved').maybeSingle();
+    const { data: own } = await db.from('voices').select('id').or(`user_id.eq.${user.id},demo.eq.true`).eq('name', voice).eq('status', 'approved').eq('deleted', false).maybeSingle();
     if (!own && !s.voices.split(',').map(v => v.trim()).includes(voice)) return reply(400, 'এই Voice অনুমোদিত নয়');
   } else if (!message.trim() || message.length > 300) return reply(400, '১–৩০০ অক্ষরের লেখা দিন');
 

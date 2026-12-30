@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest">
 <meta property="og:type" content="website"><meta property="og:url" content="https://amarkotha24.vercel.app/">
 <meta property="og:title" content="আমার কথা | Amar Kotha — বাল্ক ভয়েস কল ও SMS"><meta property="og:description" content="বাংলা ভয়েস কল ও বাল্ক SMS পাঠান। bKash বা Nagad-এ রিচার্জ করুন।">
-<meta property="og:image" content="https://amarkotha24.vercel.app/og-image.png?v=2"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image" content="https://amarkotha24.vercel.app/og-image.png?v=3"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -86,12 +86,13 @@ svg text{fill:#fff;font-size:34px;font-weight:700;text-anchor:middle;paint-order
 @media(prefers-reduced-motion:reduce){.hero,.btn::after,.use span{animation:none}.rv{opacity:1;transform:none;transition:none}}
 .drop{@apply block text-center cursor-pointer rounded-2xl border-2 border-dashed border-emerald-400 bg-emerald-50/60 text-emerald-900 font-medium p-4 mb-3}
 .drop:focus-within{outline:3px solid #fbbf24}
+.r{color:#e60000}.g{color:#047a00}.dark .r{color:#ff5a5a}.dark .g{color:#4ade80}
 </style>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/js/fontawesome.min.js"></script><script defer src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/js/brands.min.js"></script>
 </head>
 <body class="bg-blue-50 text-slate-800">
 <header class="bg-white border-b sticky top-0 z-10"><div class="max-w-6xl mx-auto p-4 flex justify-between items-center">
-<div class="flex items-center gap-3"><button id="burger" class="alt !px-3 md:hidden hidden" aria-label="মেনু"><svg class="w-6 h-6 inline-block shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><a href="#" class="flex items-center gap-2"><span class="flex items-center justify-center gap-0.5 w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-950 via-indigo-700 to-emerald-700 shadow-lg" aria-hidden="true"><i class="w-1 h-3 rounded bg-white"></i><i class="w-1 h-6 rounded bg-amber-300"></i><i class="w-1 h-4 rounded bg-white"></i></span><span class="font-bold text-indigo-950 leading-tight">আমার কথা<span class="block text-[11px] tracking-wider text-slate-500">AMAR KOTHA</span></span></a></div>
+<div class="flex items-center gap-3"><button id="burger" class="alt !px-3 md:hidden hidden" aria-label="মেনু"><svg class="w-6 h-6 inline-block shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><a href="#" class="flex items-center gap-2"><img src="/logo.png" alt="আমার কথা লোগো" class="h-10 w-auto"><span class="font-bold leading-tight text-base"><span class="r">আ</span><span class="g">মার</span> <span class="r">ক</span><span class="g">থা</span><span class="block text-[11px]"><span class="r">A</span><span class="g">mar</span> <span class="r">K</span><span class="g">otha</span></span></span></a></div>
 <div class="flex gap-2"><button id="loginBtn" class="btn">লগইন</button><button id="bell" class="alt !px-3 hidden" data-tab="notices" aria-label="নোটিফিকেশন"><svg class="w-6 h-6 inline-block shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V10a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/></svg></button><button id="logoutBtn" class="btn red hidden">লগআউট</button></div>
 </div></header>
 
@@ -114,7 +115,7 @@ svg text{fill:#fff;font-size:34px;font-weight:700;text-anchor:middle;paint-order
 </main>
 
 <section id="auth" class="hidden fixed inset-0 z-30 bg-slate-950/70 backdrop-blur-sm grid place-items-center p-4 overflow-auto"><form id="authForm" class="card pop w-full max-w-sm relative !p-0 overflow-hidden">
-<div class="bg-gradient-to-br from-slate-900 to-indigo-700 text-white text-center p-6"><span class="inline-grid place-items-center w-14 h-14 rounded-2xl bg-white/15 mb-2"><svg class="w-7 h-7 inline-block shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg></span><p class="text-lg font-bold">আমার কথা-তে স্বাগতম</p><p class="text-sm text-indigo-200">আপনার অ্যাকাউন্টে প্রবেশ করুন</p></div>
+<div class="bg-gradient-to-br from-slate-900 to-indigo-700 text-white text-center p-6"><span class="inline-block bg-white rounded-2xl p-2 mb-2"><img src="/logo.png" alt="" class="h-16 w-auto"></span><p class="dark text-lg font-bold"><span class="r">আ</span><span class="g">মার</span> <span class="r">ক</span><span class="g">থা</span>-তে স্বাগতম</p><p class="text-sm text-indigo-200">আপনার অ্যাকাউন্টে প্রবেশ করুন</p></div>
 <button type="button" id="closeAuth" class="absolute right-3 top-3 p-2 rounded-full bg-white/15 text-white" aria-label="বন্ধ"><svg class="w-4 h-4 inline-block shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
 <div class="p-6"><div class="grid grid-cols-2 gap-3 mb-4"><button type="button" class="alt on" data-mode="in">লগইন</button><button type="button" class="alt" data-mode="up">নতুন অ্যাকাউন্ট</button></div>
 <div id="upOnly" class="hidden"><label class="text-sm font-medium">আপনার নাম<input name="fullname" autocomplete="name" class="in mt-1"></label><label class="text-sm font-medium">মোবাইল নম্বর<input name="phone" type="tel" placeholder="01XXXXXXXXX" pattern="01[3-9][0-9]{8}" class="in mt-1"></label></div>
@@ -179,12 +180,13 @@ svg text{fill:#fff;font-size:34px;font-weight:700;text-anchor:middle;paint-order
 <label>Voice সার্ভিস<select name="voice_on" class="in"><option value="true">চালু</option><option value="false">বন্ধ</option></select></label>
 <label>SMS সার্ভিস<select name="sms_on" class="in"><option value="true">চালু</option><option value="false">বন্ধ</option></select></label>
 <label>bKash নম্বর (খালি রাখলে বন্ধ)<input name="bkash_number" class="in"></label><label>Nagad নম্বর (খালি রাখলে বন্ধ)<input name="nagad_number" class="in"></label><label>সর্বনিম্ন রিচার্জ (৳)<input name="min_amount" type="number" min="1" class="in"></label><label>পেমেন্টের নিচে বিশেষ নির্দেশনা<input name="pay_note" class="in"></label><button class="btn">Save</button></form>
+<div class="card overflow-x-auto"><h2>ভয়েস</h2><p class="text-sm mb-3">ডেমো দিতে: নিজে ভয়েস কল পাতা থেকে অডিও আপলোড করুন, অনুমোদন হলে এখানে "ডেমো চালু" করুন।</p><div id="aVoice"></div></div>
 <div class="card overflow-x-auto"><h2>Payment approval</h2><div id="aPay"></div></div>
 <div class="card overflow-x-auto"><h2>Users</h2><div id="aUsers"></div></div>
 <div class="card overflow-x-auto"><h2>Campaigns ও Refund</h2><div id="aCamp"></div></div>
 </div></main>
 <footer class="bg-[#1e2738] text-slate-300 mt-6"><div class="max-w-5xl mx-auto px-4 py-10 grid md:grid-cols-2 gap-8">
-<div><p class="text-2xl font-bold text-white">আমার কথা</p><p class="tracking-widest text-xs text-emerald-400 mb-3">AMAR KOTHA</p><p class="mb-4">ভয়েস কল ও বাল্ক SMS সেবা, সারা বাংলাদেশে।</p>
+<div><span class="inline-block bg-white rounded-2xl p-3 mb-3"><img src="/logo.png" alt="" class="h-16 w-auto"></span><p class="dark text-2xl font-bold"><span class="r">আ</span><span class="g">মার</span> <span class="r">ক</span><span class="g">থা</span></p><p class="dark font-bold mb-3"><span class="r">A</span><span class="g">mar</span> <span class="r">K</span><span class="g">otha</span></p><p class="mb-4">ভয়েস কল ও বাল্ক SMS সেবা, সারা বাংলাদেশে।</p>
 <button type="button" id="footWa" class="btn green">WhatsApp-এ সাপোর্ট</button></div>
 <div class="space-y-3"><details class="rounded-2xl bg-white/5 border border-white/10 p-4"><summary class="cursor-pointer font-bold text-white">ব্যবহারের শর্ত</summary><p class="mt-2 text-sm">প্রাপকের সম্মতি ছাড়া, প্রতারণামূলক বা আপত্তিকর কল ও SMS পাঠানো নিষেধ। নিয়ম ভাঙলে অ্যাকাউন্ট বন্ধ করা হবে।</p></details>
 <details class="rounded-2xl bg-white/5 border border-white/10 p-4"><summary class="cursor-pointer font-bold text-white">গোপনীয়তা</summary><p class="mt-2 text-sm">আপনার তথ্য ও নম্বরের তালিকা শুধু সেবা দিতে ব্যবহৃত হয়, এবং কল বা SMS পাঠাতে সরবরাহকারীর কাছে যায়।</p></details></div></div>

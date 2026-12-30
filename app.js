@@ -40,12 +40,13 @@ function setVoice(m) {
   $$('[data-vmode]').forEach(x => x.classList.toggle('on', x.dataset.vmode === m));
   if (m === 'ai') $('#voiceSel').value = ''; else $('#voice').elements.message.value = '';
 }
+const voiceButtons = v => (v.path ? `<button type="button" class="alt text-sm" data-play="${esc(v.path)}">শুনুন</button>` : '') + (me.role === 'admin' || (v.user_id === me.id && v.status !== 'approved') ? `<button type="button" class="btn red text-sm" data-vdel="${v.id}">মুছুন</button>` : '');
 function drawVoices() {
   const chosen = $('#voiceSel').value, open = cfg.voices.split(',').map(v => v.trim()).filter(Boolean);
-  $('#voiceSel').innerHTML = '<option value="">ভয়েস বাছুন</option>' + myVoices.filter(v => v.status === 'approved').map(v => `<option value="${esc(v.name)}">${esc(v.title)}</option>`).join('') + open.map(v => `<option>${esc(v)}</option>`).join('');
+  $('#voiceSel').innerHTML = '<option value="">ভয়েস বাছুন</option>' + myVoices.filter(v => v.status === 'approved').map(v => `<option value="${esc(v.name)}">${v.demo ? 'ডেমো: ' : ''}${esc(v.title)}</option>`).join('') + open.map(v => `<option>${esc(v)}</option>`).join('');
   $('#voiceSel').value = chosen;
   const tag = { approved: ['অনুমোদিত', 'bg-emerald-100 text-emerald-800'], pending: ['অপেক্ষমাণ', 'bg-amber-100 text-amber-900'], rejected: ['বাতিল', 'bg-red-100 text-red-800'] };
-  $('#voiceList').innerHTML = myVoices.slice(0, 8).map(v => { const [t, c] = tag[v.status] || tag.pending; return `<div class="flex justify-between items-center gap-2 border rounded-xl p-3 mb-2"><span class="truncate">${esc(v.title)}</span><span class="text-xs rounded-full px-3 py-1 ${c}">${t}</span></div>`; }).join('') + (myVoices.some(v => v.status === 'pending') ? '<button type="button" class="alt w-full" id="voiceCheck">অনুমোদন হয়েছে কি না দেখুন</button>' : '');
+  $('#voiceList').innerHTML = myVoices.slice(0, 20).map(v => { const [t, c] = tag[v.status] || tag.pending; return `<div class="border rounded-2xl p-3 mb-2"><div class="flex justify-between items-center gap-2"><b class="truncate">${v.demo ? 'ডেমো: ' : ''}${esc(v.title)}</b><span class="text-xs rounded-full px-3 py-1 ${c}">${t}</span></div><div class="flex gap-2 mt-2">${voiceButtons(v)}</div></div>`; }).join('') + (myVoices.some(v => v.status === 'pending') ? '<button type="button" class="alt w-full" id="voiceCheck">অনুমোদন হয়েছে কি না দেখুন</button>' : '');
 }
 async function voiceApi(body) {
   const { data: { session } } = await db.auth.getSession();
@@ -94,7 +95,7 @@ async function load() {
   calc();
   $('#burger').classList.toggle('hidden', !me); $('#bell').classList.toggle('hidden', !me);
   if (cfg.demo_text) $('#demoText').value = cfg.demo_text;
-  if (cfg.headline) $('#headline').textContent = cfg.headline;
+  if (cfg.headline) $('#headline').innerHTML = esc(cfg.headline).replace('আমার কথা', NAME);
   if (cfg.support) { }
   if (!me) return show('landing');
   show('dash');
@@ -108,7 +109,7 @@ async function load() {
   $$('.send').forEach(preview);
   const mine = q => db.from(q).select('*').eq('user_id', me.id).order('id', { ascending: false }).limit(100);
   $('#payList').innerHTML = table(['তারিখ', 'TrxID', 'টাকা', 'Status'], ok(await mine('payments')).map(p => [day(p.created_at), esc(p.trx_id), taka(p.amount), p.status]));
-  myVoices = (await db.from('voices').select('*').eq('user_id', me.id).order('id', { ascending: false })).data || [];
+  myVoices = (await db.from('voices').select('*').or(`user_id.eq.${me.id},demo.eq.true`).order('id', { ascending: false })).data?.filter(v => !v.deleted) || [];
   drawVoices();
   camps0 = ok(await mine('campaigns'));
   renderReport();
@@ -151,6 +152,9 @@ async function loadAdmin() {
     view.innerHTML = `<h2>${card[0]}</h2>${html}`; view.classList.remove('hidden'); view.scrollIntoView?.({ behavior: 'smooth' });
   });
   showAwaj(owed);
+  const all = (await db.from('voices').select('*').order('id', { ascending: false })).data?.filter(v => !v.deleted) || [];
+  const vs = { approved: 'অনুমোদিত', pending: 'অপেক্ষমাণ', rejected: 'বাতিল' };
+  $('#aVoice').innerHTML = '<button type="button" class="btn mb-3" id="voiceCheck">অনুমোদনের অবস্থা আপডেট</button>' + table(['ইউজার', 'নাম', 'অবস্থা', 'তারিখ', ''], all.map(v => [email[v.user_id], esc(v.title), vs[v.status] || esc(v.status), day(v.created_at), voiceButtons(v) + (v.user_id === me.id && v.status === 'approved' ? `<button type="button" class="alt text-sm" data-demo="${v.id}" data-on="${v.demo ? '' : 1}">${v.demo ? 'ডেমো বন্ধ' : 'ডেমো চালু'}</button>` : '')]));
   const inp = (c, v, ph) => `<input class="${c} border rounded p-1 w-24" type="number" step="0.01" value="${v ?? ''}" placeholder="${ph}">`;
   $('#aUsers').innerHTML = table(['ইউজার', 'ব্যালেন্স', '± টাকা', 'স্পেশাল ভয়েস রেট', 'স্পেশাল SMS রেট', 'ছাড় %', 'প্রতিষ্ঠান / NID', 'KYC', ''], users.map(u => [`<span>${esc(u.name)} ${u.kyc === 'verified' ? badge : ''}<br>${esc(u.phone)}<br>${email[u.id]}</span>`, taka(u.balance), inp('add', '', '0'), inp('v', u.voice_rate, 'global'), inp('s', u.sms_rate, 'global'), inp('disc', u.discount || '', '0'), `${esc(u.org_name)}<br>${esc(u.nid)}`,
     `<select class="k border rounded p-1">${['none', 'pending', 'verified', 'rejected'].map(k => `<option ${k === u.kyc ? 'selected' : ''}>${k}</option>`).join('')}</select>`, `<button class="btn" data-user="${u.id}">Save</button> <button class="alt" data-block="${u.id}" data-to="${u.blocked ? '' : 1}">${u.blocked ? 'Unblock' : 'Block'}</button>` + (u.role === 'admin' ? '' : ` <button class="btn red" data-del="${u.id}">মুছুন</button>`)]));
@@ -307,7 +311,7 @@ $('#waBox').onsubmit = e => {
   const text = `নাম: ${f.who.value}${me ? '\nঅ্যাকাউন্ট: ' + me.email : ''}\n\n${f.msg.value}`;
   window.open(`https://wa.me/${(cfg?.support || '8801954611659').replace(/\D/g, '')}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
 };
-const sections = [['stats', 'হোম'], ['aPay', 'পেমেন্ট'], ['aUsers', 'ইউজার'], ['aCamp', 'ক্যাম্পেইন'], ['rates', 'সেটিংস'], ['noticeForm', 'নোটিশ']]
+const sections = [['stats', 'হোম'], ['aPay', 'পেমেন্ট'], ['aUsers', 'ইউজার'], ['aCamp', 'ক্যাম্পেইন'], ['rates', 'সেটিংস'], ['noticeForm', 'নোটিশ'], ['aVoice', 'ভয়েস']]
   .map(([id, label]) => ({ label, el: id.startsWith('a') ? $('#' + id).closest('.card') : $('#' + id) }));
 const bar = document.createElement('div'); bar.className = 'grid grid-cols-3 gap-3';
 const search = document.createElement('input'); search.className = 'in'; search.placeholder = 'ইমেইল বা নাম দিয়ে ইউজার খুঁজুন';
@@ -463,3 +467,21 @@ document.addEventListener('click', async e => {
   if (e.target.dataset.vmode) setVoice(e.target.dataset.vmode);
   if (e.target.id === 'voiceCheck') { e.target.disabled = true; await voiceApi({ action: 'voice-refresh' }); await load(); }
 });
+
+let preview0;
+document.addEventListener('click', async e => {
+  const d = e.target.dataset;
+  if (d.play) {
+    preview0?.pause();
+    preview0 = new Audio();
+    const { data, error } = await db.storage.from('user-voices').createSignedUrl(d.play, 600);
+    if (error) return toast('অডিও পাওয়া যায়নি');
+    preview0.src = data.signedUrl;
+    preview0.play().catch(() => toast('আবার চাপুন'));
+  }
+  if (d.vdel && confirm('অডিওটি মুছবেন?')) { ok(await db.rpc('delete_voice', { p_id: +d.vdel })); toast('মুছে ফেলা হয়েছে'); await load(); }
+  if (d.demo) { ok(await db.rpc('set_demo', { p_id: +d.demo, p_on: !!d.on })); toast('Saved'); await load(); }
+});
+const NAME = '<span class="r">আ</span><span class="g">মার</span> <span class="r">ক</span><span class="g">থা</span>';
+const paintName = () => { const t = $('#headline'); t.innerHTML = esc(t.textContent).replace('আমার কথা', NAME); };
+paintName();

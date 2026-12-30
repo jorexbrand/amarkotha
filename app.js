@@ -32,6 +32,8 @@ function setPay() {
   $('#payNote').textContent = cfg.pay_note || '';
 }
 const badge = '<svg class="w-5 h-5 inline-block text-sky-500" viewBox="0 0 24 24" fill="currentColor" aria-label="Verified"><path d="M12 2l2.4 2.2 3.2-.2.8 3.1 2.7 1.8-1.200 3.1 1.200 3.1-2.700 1.800-.8 3.100-3.200-.2L12 22l-2.400-2.200-3.200.2-.8-3.100-2.700-1.800L4.100 12 2.900 8.900l2.700-1.800.8-3.100 3.200.2z"/><path d="M8 12l3 3 5-6" fill="none" stroke="#fff" stroke-width="2"/></svg>';
+let latestNotice = 0;
+const seenId = () => { try { return +localStorage.getItem('seenNotice') || 0; } catch { return 0; } };
 let camps0 = [], lists = [], myVoices = [], vmode = 'audio';
 function setVoice(m) {
   vmode = m;
@@ -111,6 +113,11 @@ async function load() {
   $('#payList').innerHTML = table(['তারিখ', 'TrxID', 'টাকা', 'Status'], ok(await mine('payments')).map(p => [day(p.created_at), esc(p.trx_id), taka(p.amount), p.status]));
   myVoices = (await db.from('voices').select('*').or(`user_id.eq.${me.id},demo.eq.true`).order('id', { ascending: false })).data?.filter(v => !v.deleted) || [];
   drawVoices();
+  const newest = (await db.from('notices').select('id').order('id', { ascending: false }).limit(20)).data || [];
+  const unread = newest.filter(n => n.id > seenId()).length;
+  $('#bellCount').textContent = unread > 9 ? '9+' : unread;
+  $('#bellCount').classList.toggle('hidden', !unread);
+  latestNotice = newest[0]?.id || 0;
   camps0 = ok(await mine('campaigns'));
   renderReport();
   lists = ok(await db.from('contacts').select('*').order('id'));
@@ -485,3 +492,16 @@ document.addEventListener('click', async e => {
 const NAME = '<span class="r">আ</span><span class="g">মার</span> <span class="r">ক</span><span class="g">থা</span>';
 const paintName = () => { const t = $('#headline'); t.innerHTML = esc(t.textContent).replace('আমার কথা', NAME); };
 paintName();
+
+// ফুটারে ম্যাপ
+if ($('#bdmap') && $('#footMap')) {
+  const copy = $('#bdmap').cloneNode(true);
+  copy.removeAttribute('id'); copy.classList.remove('rv', 'in-view');
+  copy.innerHTML = copy.innerHTML.replace(/id="ar/g, 'id="far').replace(/href="#ar/g, 'href="#far');
+  $('#footMap').append(copy);
+}
+document.addEventListener('click', e => {
+  if (e.target.dataset.tab !== 'notices') return;
+  try { localStorage.setItem('seenNotice', latestNotice); } catch {}
+  $('#bellCount').classList.add('hidden');
+});

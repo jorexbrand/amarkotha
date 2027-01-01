@@ -32,7 +32,7 @@ function setPay() {
   $('#payNote').textContent = cfg.pay_note || '';
 }
 const badge = '<svg class="w-5 h-5 inline-block text-sky-500" viewBox="0 0 24 24" fill="currentColor" aria-label="Verified"><path d="M12 2l2.4 2.2 3.2-.2.8 3.1 2.7 1.8-1.200 3.1 1.200 3.1-2.700 1.800-.8 3.100-3.200-.2L12 22l-2.400-2.200-3.200.2-.8-3.100-2.700-1.800L4.100 12 2.900 8.900l2.700-1.800.8-3.100 3.200.2z"/><path d="M8 12l3 3 5-6" fill="none" stroke="#fff" stroke-width="2"/></svg>';
-let latestNotice = 0;
+let latestNotice = 0, popped = false;
 const seenId = () => { try { return +localStorage.getItem('seenNotice') || 0; } catch { return 0; } };
 let camps0 = [], lists = [], myVoices = [], vmode = 'audio';
 function setVoice(m) {
@@ -103,6 +103,7 @@ async function load() {
   show('dash');
   $('#who').innerHTML = `<span>${esc(me.name || me.email)}</span>${me.kyc === 'verified' ? badge : ''}${me.discount > 0 ? `<span class="text-xs rounded-full bg-amber-300 px-2 py-0.5">${+me.discount}% ছাড়</span>` : ''}`;
   $('#bal').textContent = taka(me.balance);
+  $('#menuName').textContent = me.name || me.email; $('#menuBal').textContent = taka(me.balance);
   $('#vr').textContent = taka(rate('voice'));
   $('#sr').textContent = taka(rate('sms'));
   setPay();
@@ -118,6 +119,7 @@ async function load() {
   $('#bellCount').textContent = unread > 9 ? '9+' : unread;
   $('#bellCount').classList.toggle('hidden', !unread);
   latestNotice = newest[0]?.id || 0;
+  if (unread && !popped) { popped = true; openNotices(); }
   camps0 = ok(await mine('campaigns'));
   renderReport();
   lists = ok(await db.from('contacts').select('*').order('id'));
@@ -164,7 +166,7 @@ async function loadAdmin() {
   $('#aVoice').innerHTML = '<button type="button" class="btn mb-3" id="voiceCheck">অনুমোদনের অবস্থা আপডেট</button>' + table(['ইউজার', 'নাম', 'অবস্থা', 'তারিখ', ''], all.map(v => [email[v.user_id], esc(v.title), vs[v.status] || esc(v.status), day(v.created_at), voiceButtons(v) + (v.user_id === me.id && v.status === 'approved' ? `<button type="button" class="alt text-sm" data-demo="${v.id}" data-on="${v.demo ? '' : 1}">${v.demo ? 'ডেমো বন্ধ' : 'ডেমো চালু'}</button>` : '')]));
   const inp = (c, v, ph) => `<input class="${c} border rounded p-1 w-24" type="number" step="0.01" value="${v ?? ''}" placeholder="${ph}">`;
   $('#aUsers').innerHTML = table(['ইউজার', 'ব্যালেন্স', '± টাকা', 'স্পেশাল ভয়েস রেট', 'স্পেশাল SMS রেট', 'ছাড় %', 'প্রতিষ্ঠান / NID', 'KYC', ''], users.map(u => [`<span>${esc(u.name)} ${u.kyc === 'verified' ? badge : ''}<br>${esc(u.phone)}<br>${email[u.id]}</span>`, taka(u.balance), inp('add', '', '0'), inp('v', u.voice_rate, 'global'), inp('s', u.sms_rate, 'global'), inp('disc', u.discount || '', '0'), `${esc(u.org_name)}<br>${esc(u.nid)}`,
-    `<select class="k border rounded p-1">${['none', 'pending', 'verified', 'rejected'].map(k => `<option ${k === u.kyc ? 'selected' : ''}>${k}</option>`).join('')}</select>`, `<button class="btn" data-user="${u.id}">Save</button> <button class="alt" data-block="${u.id}" data-to="${u.blocked ? '' : 1}">${u.blocked ? 'Unblock' : 'Block'}</button>` + (u.role === 'admin' ? '' : ` <button class="btn red" data-del="${u.id}">মুছুন</button>`)]));
+    `<select class="k border rounded p-1">${['none', 'pending', 'verified', 'rejected'].map(k => `<option ${k === u.kyc ? 'selected' : ''}>${k}</option>`).join('')}</select>`, `<button type="button" class="alt" data-profile="${u.id}">প্রোফাইল</button> <button class="btn" data-user="${u.id}">Save</button> <button class="alt" data-block="${u.id}" data-to="${u.blocked ? '' : 1}">${u.blocked ? 'Unblock' : 'Block'}</button>` + (u.role === 'admin' ? '' : ` <button class="btn red" data-del="${u.id}">মুছুন</button>`)]));
   const camps = ok(await db.from('campaigns').select('*').order('id', { ascending: false }).limit(100));
   const missed = camps.flatMap(c => (c.results || []).filter(x => !good(x)).map(x => [email[c.user_id], esc(x.phoneNumber), label[x.status] || esc(x.status), day(c.created_at)]));
   $('#aCamp').innerHTML = `<button class="btn mb-3" data-syncall>সব রিপোর্ট আপডেট</button><h2>যেসব নম্বরে কল বা SMS যায়নি</h2>` + table(['User', 'নম্বর', 'ফল', 'তারিখ'], missed.slice(0, 200)) + '<h2 class="mt-5">সব ক্যাম্পেইন</h2>' + table(['User', 'ধরন', 'খরচ', 'Status', 'Ref', ''], camps.map(c => [email[c.user_id], c.type, taka(c.cost), c.status, esc(c.ref), c.status === 'refunded' ? '' : (c.status === 'submitted' ? `<button class="alt" data-check="${c.id}">Check</button> ` : '') + `<button class="alt" data-refund="${c.id}">Refund</button>`]));
@@ -318,7 +320,9 @@ $('#waBox').onsubmit = e => {
   const text = `নাম: ${f.who.value}${me ? '\nঅ্যাকাউন্ট: ' + me.email : ''}\n\n${f.msg.value}`;
   window.open(`https://wa.me/${(cfg?.support || '8801954611659').replace(/\D/g, '')}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
 };
-const sections = [['stats', 'হোম'], ['aPay', 'পেমেন্ট'], ['aUsers', 'ইউজার'], ['aCamp', 'ক্যাম্পেইন'], ['rates', 'সেটিংস'], ['noticeForm', 'নোটিশ'], ['aVoice', 'ভয়েস']]
+$('#rates').append($('#aVoice').closest('.card'));
+$('#aVoice').insertAdjacentHTML('beforebegin', '<div class="rounded-2xl bg-emerald-50 p-3 mb-3"><b>নতুন ডেমো ভয়েস আপলোড</b><input id="demoVFile" type="file" accept="audio/*" class="in mt-2"><input id="demoVName" maxlength="60" placeholder="ভয়েসের নাম" class="in"><button type="button" id="demoVSend" class="btn green">আপলোড করুন</button></div>');
+const sections = [['stats', 'হোম'], ['aPay', 'পেমেন্ট'], ['aUsers', 'ইউজার'], ['aCamp', 'ক্যাম্পেইন'], ['rates', 'সেটিংস'], ['noticeForm', 'নোটিশ']]
   .map(([id, label]) => ({ label, el: id.startsWith('a') ? $('#' + id).closest('.card') : $('#' + id) }));
 const bar = document.createElement('div'); bar.className = 'grid grid-cols-3 gap-3';
 const search = document.createElement('input'); search.className = 'in'; search.placeholder = 'ইমেইল বা নাম দিয়ে ইউজার খুঁজুন';
@@ -446,7 +450,6 @@ document.addEventListener('click', async e => {
   toast((await r.json()).message); await load();
 });
 
-$('#footWa').onclick = () => window.open('https://wa.me/' + (cfg?.support || '8801954611659').replace(/\D/g, ''), '_blank', 'noopener');
 
 // অডিও আপলোড
 $('#audioFile').onchange = e => {
@@ -501,7 +504,65 @@ if ($('#bdmap') && $('#footMap')) {
   $('#footMap').append(copy);
 }
 document.addEventListener('click', e => {
-  if (e.target.dataset.tab !== 'notices') return;
+  if (!e.target.hasAttribute('data-notices')) return;
   try { localStorage.setItem('seenNotice', latestNotice); } catch {}
   $('#bellCount').classList.add('hidden');
 });
+
+$('#demoVSend') && ($('#demoVSend').onclick = () => {
+  const file = $('#demoVFile').files[0], title = $('#demoVName').value.trim(), btn = $('#demoVSend');
+  if (!file || !title || file.size > 3145728) return toast('নাম ও ৩ MB-এর মধ্যে অডিও দিন');
+  const reader = new FileReader();
+  btn.disabled = true;
+  reader.onload = async () => {
+    try { if (await voiceApi({ action: 'voice-upload', title, ext: file.name.split('.').pop(), file: reader.result.split(',')[1] })) await load(); }
+    catch { toast('সংযোগ সমস্যা'); }
+    btn.disabled = false;
+  };
+  reader.readAsDataURL(file);
+});
+
+// পপআপ: নোটিফিকেশন ও প্রোফাইল
+const popup = (title, html) => { $('#modalTitle').textContent = title; $('#modalBody').innerHTML = html; $('#modal').classList.remove('hidden'); };
+async function openNotices() {
+  const list = ok(await db.from('notices').select('*').order('id', { ascending: false }).limit(30));
+  popup('নোটিফিকেশন', list.map((n, i) => `<div class="flex gap-3 rounded-2xl p-4 mb-3 ${i ? 'bg-slate-50' : 'bg-emerald-50 border-2 border-emerald-200'}"><span class="shrink-0 grid place-items-center w-10 h-10 rounded-full bg-emerald-600 text-white"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 16V10a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/></svg></span><div><p class="text-base font-medium break-words">${esc(n.body)}</p><p class="text-xs text-slate-500 mt-1">${day(n.created_at)}</p></div></div>`).join('') || '<p class="text-center text-slate-500 py-6">কোনো নোটিফিকেশন নেই</p>');
+  try { localStorage.setItem('seenNotice', list[0]?.id || 0); } catch {}
+  $('#bellCount').classList.add('hidden');
+}
+async function openProfile(id) {
+  const u = id === 'me' ? me : ok(await db.from('profiles').select('*').eq('id', id).single());
+  const camps = ok(await db.from('campaigns').select('*').eq('user_id', u.id).order('id', { ascending: false }).limit(200));
+  const rows = camps.flatMap(c => {
+    const list = c.results || (c.numbers || []).map(n => ({ phoneNumber: n, status: c.status }));
+    const what = esc(myVoices.find(v => v.name === c.message)?.title || c.message);
+    return (list.length ? list : [{ phoneNumber: c.total + 'টি নম্বর', status: c.status }]).map(x => [day(c.created_at), c.type === 'voice' ? 'কল' : 'SMS', esc(x.phoneNumber), `<span class="block max-w-[14rem] truncate" title="${what}">${what}</span>`, label[x.status] || esc(x.status)]);
+  });
+  const spent = camps.filter(c => c.status !== 'refunded').reduce((s, c) => s + c.cost - (c.refunded || 0), 0);
+  popup(u.name || u.email, `<p class="flex items-center gap-2 font-bold">${esc(u.name)} ${u.kyc === 'verified' ? badge : ''}</p><p class="text-sm text-slate-600">${esc(u.phone)}<br>${esc(u.email)}</p>
+    <div class="grid grid-cols-3 gap-2 my-3 text-center">${[['ব্যালেন্স', taka(u.balance)], ['ক্যাম্পেইন', camps.length], ['মোট খরচ', taka(spent)]].map(x => `<div class="rounded-xl bg-emerald-50 p-2"><span class="text-xs">${x[0]}</span><b class="block">${x[1]}</b></div>`).join('')}</div>
+    <h2>পাঠানোর ইতিহাস</h2><input id="histFind" class="in" placeholder="নম্বর, লেখা বা তারিখ দিয়ে খুঁজুন"><div id="hist" class="overflow-x-auto">${table(['তারিখ ও সময়', 'ধরন', 'নম্বর', 'কী পাঠানো হলো', 'ফল'], rows.slice(0, 500))}</div><p class="text-xs text-slate-500 mt-2">সাম্প্রতিক ২০০টি ক্যাম্পেইন থেকে সর্বোচ্চ ৫০০টি সারি</p>`);
+  $('#histFind').oninput = e => $$('#hist tr').slice(1).forEach(r => r.classList.toggle('hidden', !r.textContent.toLowerCase().includes(e.target.value.toLowerCase())));
+}
+document.addEventListener('click', e => {
+  if (e.target.hasAttribute('data-notices')) { $('#menu').classList.remove('open'); openNotices(); }
+  if (e.target.dataset.profile) { $('#menu').classList.remove('open'); openProfile(e.target.dataset.profile); }
+  if (e.target.id === 'modal' || e.target.id === 'modalClose') $('#modal').classList.add('hidden');
+  if (e.target.id !== 'burger' && !e.target.closest('#menu')) $('#menu').classList.remove('open');
+});
+
+// ডেমো ভয়েস play / pause
+const speakBtn = $('#speak'), icons = { play: '<path d="M7 4l13 8-13 8z"/>', pause: '<path d="M7 4h4v16H7zM13 4h4v16h-4z"/>' };
+const speakIcon = on => { speakBtn.innerHTML = `<svg class="w-6 h-6 inline-block" viewBox="0 0 24 24" fill="currentColor">${icons[on ? 'pause' : 'play']}</svg>`; speakBtn.setAttribute('aria-label', on ? 'থামান' : 'শুনুন'); };
+let demo, talking = false;
+speakBtn.onclick = () => {
+  if (cfg?.demo_audio) {
+    if (!demo || demo.dataset.url !== cfg.demo_audio) { demo = new Audio(cfg.demo_audio); demo.dataset.url = cfg.demo_audio; demo.onplay = () => speakIcon(true); demo.onpause = demo.onended = () => speakIcon(false); }
+    return demo.paused ? demo.play().catch(() => toast('অডিও চালানো যায়নি')) : demo.pause();
+  }
+  if (!window.speechSynthesis) return toast('এই ব্রাউজারে ভয়েস ডেমো চলে না');
+  if (talking) { talking = false; speechSynthesis.cancel(); return speakIcon(false); }
+  const u = new SpeechSynthesisUtterance($('#demoText').value); u.lang = 'bn-BD'; u.onend = u.onerror = () => { talking = false; speakIcon(false); };
+  talking = true; speakIcon(true); speechSynthesis.speak(u);
+};
+speakIcon(false);
